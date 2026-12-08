@@ -1,0 +1,19 @@
+{
+  "keep_stock_core": true,
+  "snow": {
+    "enabled": true,
+    "max_flakes": 85
+  },
+  "subscriptions": [
+    {
+      "name": "CODE VPN — Основная",
+      "note": "Скопируй и вставь в клиент",
+      "url": "https://pozor.bond/sub/ryz156w0996b"
+    },
+    {
+      "name": "CODE VPN — Резерв",
+      "note": "Запасная ссылка подписки",
+      "url": "https://pozor.bond/sub/ryz156w0996b"
+    }
+  ]
+}
