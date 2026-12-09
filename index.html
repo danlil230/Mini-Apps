@@ -3,291 +3,440 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DANI NEON AI</title>
+<title>DANI NEON AI · Admin Studio</title>
 <style>
+  :root {
+    --bg: #07080c;
+    --panel: #0e1017;
+    --card: #131620;
+    --border: #222738;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --accent: #3b82f6;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+  }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
     width: 100%;
     min-height: 100vh;
-    background: #06070b;
-    color: #f3f4f6;
+    background: var(--bg);
+    color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 15px;
+    font-size: 14px;
     line-height: 1.45;
   }
-  .app {
-    width: 100%;
+  .layout {
+    display: flex;
     min-height: 100vh;
+    width: 100%;
+  }
+  .sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .logo {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    padding: 6px 10px 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  .nav-btn {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nav-btn:hover {
+    background: var(--card);
+    color: var(--text);
+  }
+  .nav-btn.active {
+    background: var(--accent-soft);
+    color: #ffffff;
+    border-color: rgba(59, 130, 246, 0.45);
+  }
+  .main {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     padding: 16px 18px 20px;
-    background: radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.14), transparent 55%), #06070b;
   }
   .topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     gap: 10px;
     padding-bottom: 12px;
-    border-bottom: 1px solid #181a22;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
   }
-  .brand {
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .stat-label {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .stat-val {
     font-size: 16px;
     font-weight: 700;
-    letter-spacing: 0.2px;
     color: #ffffff;
+    margin-top: 2px;
   }
-  .pill {
-    font-size: 12px;
-    color: #9ca3af;
-    background: #11131a;
-    border: 1px solid #222634;
-    padding: 4px 10px;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
-  .center-hero {
-    text-align: center;
-    padding: 24px 8px 14px;
-  }
-  .spark {
-    font-size: 24px;
-    line-height: 1;
-    margin-bottom: 10px;
-  }
-  .hero-title {
-    margin: 0;
-    font-size: 26px;
-    font-weight: 600;
-    color: #ffffff;
-    letter-spacing: -0.3px;
-  }
-  .hero-sub {
-    margin: 6px 0 0;
-    font-size: 13px;
-    color: #9ca3af;
-  }
-  .tabs {
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 12px 0 14px;
-  }
-  .tab-btn {
-    background: #11131a;
-    color: #d1d5db;
-    border: 1px solid #222634;
-    border-radius: 12px;
-    padding: 7px 14px;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .tab-btn.active {
-    background: #1d2438;
-    color: #ffffff;
-    border-color: #3b82f6;
-  }
-  .panel {
+  .view {
     display: none;
-    width: 100%;
-    max-width: 780px;
-    margin: 0 auto;
-    background: #0d0f15;
-    border: 1px solid #1b1f2b;
-    border-radius: 16px;
-    padding: 14px;
   }
-  .panel.active {
+  .view.active {
     display: block;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
   }
   .row {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
+    align-items: center;
     margin-top: 10px;
   }
-  input, select {
+  input[type="text"], select {
     width: 100%;
-    background: #12151e;
-    color: #f9fafb;
-    border: 1px solid #252a38;
-    border-radius: 12px;
-    padding: 10px 12px;
-    font-size: 14px;
+    background: #0b0d13;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13.5px;
     outline: none;
   }
   input:focus, select:focus, textarea:focus {
-    border-color: #3b82f6;
+    border-color: var(--accent);
   }
   .btn {
-    background: #171b26;
-    color: #f3f4f6;
-    border: 1px solid #2a3042;
-    border-radius: 12px;
-    padding: 9px 14px;
+    background: #1b2030;
+    color: var(--text);
+    border: 1px solid #2b3248;
+    border-radius: 10px;
+    padding: 8px 13px;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
   }
   .btn.primary {
-    background: #2563eb;
-    border-color: #2563eb;
+    background: var(--accent);
+    border-color: var(--accent);
     color: #ffffff;
   }
-  .output {
-    margin-top: 12px;
-    padding: 12px;
+  .log-box {
+    background: #090b10;
+    border: 1px solid #1d2232;
     border-radius: 12px;
-    background: #080a0e;
-    border: 1px solid #181c26;
-    font-size: 13.5px;
+    padding: 12px;
+    font-size: 13px;
     color: #e5e7eb;
     white-space: pre-wrap;
-    min-height: 54px;
+    min-height: 64px;
+    margin-top: 10px;
   }
-  .composer-wrap {
-    width: 100%;
-    max-width: 780px;
-    margin: 16px auto 0;
+  video, img.preview-img {
+    max-width: 100%;
+    max-height: 220px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    margin-top: 10px;
+    display: none;
   }
   .composer {
     display: flex;
     align-items: center;
     gap: 8px;
-    background: #141720;
-    border: 1px solid #252a38;
-    border-radius: 22px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
     padding: 8px 10px 8px 14px;
+    margin-top: 14px;
   }
   textarea {
     flex: 1;
     background: transparent;
     border: none;
     color: #ffffff;
-    font-size: 14px;
+    font-size: 13.5px;
     resize: none;
-    min-height: 24px;
+    min-height: 22px;
     max-height: 110px;
     outline: none;
     font-family: inherit;
   }
-  .send-circle {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    border: none;
-    background: #2563eb;
+  .send-btn {
+    background: var(--accent);
     color: #ffffff;
-    font-size: 15px;
+    border: none;
+    border-radius: 12px;
+    padding: 8px 14px;
+    font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-    flex-shrink: 0;
+  }
+  @media (max-width: 720px) {
+    .layout { flex-direction: column; }
+    .sidebar { width: 100%; flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .logo { display: none; }
+    .nav-btn { width: auto; white-space: nowrap; }
   }
 </style>
 </head>
 <body>
-  <div class="app">
-    <div>
-      <div class="topbar">
-        <div class="brand">DANI NEON AI</div>
-        <div class="pill" id="authBadge">Гость · 2026-12-09 13:32 UTC</div>
-      </div>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="logo">DANI NEON AI · ADMIN</div>
+      <button class="nav-btn active" onclick="switchView('studio', this)">Студия и Файлы</button>
+      <button class="nav-btn" onclick="switchView('camera', this)">Камера</button>
+      <button class="nav-btn" onclick="switchView('auth', this)">Вход по TG</button>
+      <button class="nav-btn" onclick="switchView('admin', this)">Админка</button>
+    </aside>
 
-      <div class="center-hero">
-        <div class="spark">✦</div>
-        <h1 class="hero-title">Daniel, давайте начнем</h1>
-        <p class="hero-sub">Личка бота ведёт в мини-приложение · в чатах работает ИИ</p>
-      </div>
+    <main class="main">
+      <div>
+        <div class="topbar">
+          <div style="font-weight:700;font-size:15px;">Панель управления · 2026-12-09 13:36 UTC</div>
+          <div style="color:var(--muted);font-size:12.5px;" id="userStatus">Сессия: Гость</div>
+        </div>
 
-      <div class="tabs">
-        <button class="tab-btn active" onclick="switchTab('chat', this)">Чат</button>
-        <button class="tab-btn" onclick="switchTab('auth', this)">Вход по TG</button>
-        <button class="tab-btn" onclick="switchTab('clicker', this)">Кликер</button>
-      </div>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Тапы кликера</div>
+            <div class="stat-val" id="statTaps">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Токены подписки</div>
+            <div class="stat-val" id="statToks">20</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Техработы сайта</div>
+            <div class="stat-val" id="statMaint">ВЫКЛ</div>
+          </div>
+        </div>
 
-      <div class="panel active" id="panel-chat">
-        <select id="modelSelect"><option value="claude-3-5-sonnet">claude-3-5-sonnet · сила 210</option>
+        <section class="view active" id="view-studio">
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:8px;">Модель и прикрепление файла</div>
+            <select id="modelSelect"><option value="claude-3-5-sonnet">claude-3-5-sonnet · сила 210</option>
 <option value="claude-3-7-sonnet">claude-3-7-sonnet · сила 210</option>
 <option value="claude-sonnet-4">claude-sonnet-4 · сила 210</option>
 <option value="o3">o3 · сила 210</option>
 <option value="o3-mini">o3-mini · сила 210</option>
 <option value="gemini-2.5-pro">gemini-2.5-pro · сила 200</option>
 <option value="deepseek-r1">deepseek-r1 · сила 195</option>
-<option value="deepseek-reasoner">deepseek-reasoner · сила 195</option>
 <option value="gpt-4.1">gpt-4.1 · сила 195</option>
-<option value="gpt-4.1-mini">gpt-4.1-mini · сила 195</option>
 <option value="gpt-4o">gpt-4o · сила 195</option>
-<option value="gpt-4o-mini">gpt-4o-mini · сила 195</option>
 <option value="gemini-2.5-flash">gemini-2.5-flash · сила 185</option>
-<option value="claude-3-5-haiku">claude-3-5-haiku · сила 180</option>
 <option value="qwen-max">qwen-max · сила 180</option>
-<option value="llama-3.1-405b">llama-3.1-405b · сила 170</option>
 <option value="qwen-2.5-coder-32b">qwen-2.5-coder-32b · сила 165</option>
-<option value="qwen-plus">qwen-plus · сила 165</option>
 <option value="deepseek-chat">deepseek-chat · сила 160</option>
-<option value="gemini-2.0-flash">gemini-2.0-flash · сила 155</option>
-<option value="grok-2">grok-2 · сила 150</option>
 <option value="grok-3">grok-3 · сила 150</option>
-<option value="grok-3-mini">grok-3-mini · сила 140</option>
-<option value="codestral">codestral · сила 135</option>
 <option value="llama-3.3-70b">llama-3.3-70b · сила 135</option>
-<option value="mistral-large">mistral-large · сила 135</option>
 <option value="auto" selected>auto · сила 10</option></select>
-        <div class="output" id="chatOutput">Готов к работе. Тапов: <span id="tapsVal">0</span> · Токенов: <span id="toksVal">20</span></div>
+            <div class="row">
+              <input type="file" id="fileInput" onchange="handleFileSelect(event)" style="max-width:340px;color:var(--muted);">
+              <button class="btn" onclick="clearAttachment()">Очистить вложение</button>
+              <button class="btn primary" onclick="doTap()">Тап (+1)</button>
+              <button class="btn" onclick="doExchange()">Обменять 100 тапов → +25 токенов</button>
+            </div>
+            <div id="attachInfo" style="color:var(--muted);font-size:12.5px;margin-top:8px;">Вложение не выбрано.</div>
+            <img id="filePreview" class="preview-img" alt="Предпросмотр">
+            <div class="log-box" id="studioOutput">Готово к работе. Введи запрос ниже — можно прикрепить файл или сделать фото с камеры.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-camera">
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:6px;">Съёмка с камеры устройства</div>
+            <div class="row">
+              <button class="btn primary" onclick="startCamera()">Включить камеру</button>
+              <button class="btn" onclick="switchFacing()">Сменить камеру</button>
+              <button class="btn primary" onclick="capturePhoto()">Сделать снимок в запрос</button>
+              <button class="btn" onclick="stopCamera()">Выключить</button>
+            </div>
+            <video id="camVideo" autoplay playsinline></video>
+            <canvas id="camCanvas" style="display:none;"></canvas>
+            <img id="camPreview" class="preview-img" alt="Снимок с камеры">
+          </div>
+        </section>
+
+        <section class="view" id="view-auth">
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:8px;">Вход по никнейму Telegram</div>
+            <input type="text" id="tgUsername" placeholder="Введи ник, например @username">
+            <div class="row">
+              <button class="btn primary" onclick="requestCode()">Получить код в Telegram</button>
+            </div>
+            <div class="row">
+              <input type="text" id="tgCode" placeholder="Код из бота" style="max-width:220px;">
+              <button class="btn primary" onclick="verifyCode()">Подтвердить вход</button>
+            </div>
+            <div class="log-box" id="authOutput">Укажи свой ник в Telegram, чтобы получить код.</div>
+          </div>
+        </section>
+
+        <section class="view" id="view-admin">
+          <div class="card">
+            <div style="font-weight:600;margin-bottom:8px;">Управление сайтом и GitHub</div>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="maintToggle"  onchange="toggleMaint(this.checked)">
+              <span>Режим технических работ (для пользователей сайт закрыт, админ проверяет)</span>
+            </label>
+            <div class="row">
+              <button class="btn primary" onclick="deployGithub()">Развернуть index.html на GitHub</button>
+            </div>
+            <div class="log-box" id="adminOutput">Админ-действия готовы.</div>
+          </div>
+        </section>
       </div>
 
-      <div class="panel" id="panel-auth">
-        <input type="text" id="tgNick" placeholder="Введи ник Telegram, например @username">
-        <div class="row">
-          <button class="btn primary" onclick="requestCode()">Получить код в Telegram</button>
-        </div>
-        <div class="row">
-          <input type="text" id="tgCode" placeholder="Введи 6-значный код из бота" style="max-width:240px;">
-          <button class="btn primary" onclick="verifyCode()">Войти</button>
-        </div>
-        <div class="output" id="authOutput">Введи ник, получи код в боте и подтверди вход.</div>
-      </div>
-
-      <div class="panel" id="panel-clicker">
-        <div class="row">
-          <button class="btn primary" onclick="doTap()">Тап (+1)</button>
-          <button class="btn" onclick="doExchange()">Обменять 100 тапов → +25 токенов</button>
-        </div>
-        <div class="output" id="clickerOutput">Тапов: <span id="tapsPanel">0</span> · Токенов: <span id="toksPanel">20</span></div>
-      </div>
-    </div>
-
-    <div class="composer-wrap">
       <div class="composer">
-        <textarea id="promptBox" rows="1" placeholder="Спросить или написать задачу..."></textarea>
-        <button class="send-circle" onclick="sendPrompt()">↑</button>
+        <textarea id="promptInput" rows="1" placeholder="Напиши сообщение модели (с прикреплённым файлом или фото с камеры)..."></textarea>
+        <button class="send-btn" onclick="sendPrompt()">Отправить</button>
       </div>
-    </div>
+    </main>
   </div>
 
 <script>
-function switchTab(name, btn) {
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+let attachedFileName = "";
+let attachedDataUrl = "";
+let camStream = null;
+let facingMode = "environment";
+
+function switchView(name, btn) {
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   if (btn) btn.classList.add("active");
-  const panel = document.getElementById("panel-" + name);
-  if (panel) panel.classList.add("active");
+  const el = document.getElementById("view-" + name);
+  if (el) el.classList.add("active");
 }
 
-function syncCounters(taps, toks) {
-  ["tapsVal", "tapsPanel"].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = taps; });
-  ["toksVal", "toksPanel"].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = toks; });
+function syncStats(taps, toks, maint) {
+  const tEl = document.getElementById("statTaps");
+  const kEl = document.getElementById("statToks");
+  const mEl = document.getElementById("statMaint");
+  if (tEl && taps !== undefined) tEl.innerText = taps;
+  if (kEl && toks !== undefined) kEl.innerText = toks;
+  if (mEl && maint !== undefined) mEl.innerText = maint ? "ВКЛ" : "ВЫКЛ";
+}
+
+function handleFileSelect(ev) {
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  attachedFileName = f.name;
+  const reader = new FileReader();
+  reader.onload = function() {
+    attachedDataUrl = String(reader.result || "");
+    document.getElementById("attachInfo").innerText = "Прикреплён файл: " + f.name + " (" + Math.round(f.size / 1024) + " KB)";
+    const img = document.getElementById("filePreview");
+    if (f.type.startsWith("image/")) {
+      img.src = attachedDataUrl;
+      img.style.display = "block";
+    } else {
+      img.style.display = "none";
+    }
+  };
+  reader.readAsDataURL(f);
+}
+
+function clearAttachment() {
+  attachedFileName = "";
+  attachedDataUrl = "";
+  const fi = document.getElementById("fileInput");
+  if (fi) fi.value = "";
+  const fp = document.getElementById("filePreview");
+  if (fp) fp.style.display = "none";
+  const cp = document.getElementById("camPreview");
+  if (cp) cp.style.display = "none";
+  document.getElementById("attachInfo").innerText = "Вложение не выбрано.";
+}
+
+async function startCamera() {
+  stopCamera();
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode }, audio: false });
+    const vid = document.getElementById("camVideo");
+    vid.srcObject = camStream;
+    vid.style.display = "block";
+  } catch (e) {
+    document.getElementById("studioOutput").innerText = "Камера недоступна: " + e;
+  }
+}
+
+function switchFacing() {
+  facingMode = (facingMode === "environment") ? "user" : "environment";
+  startCamera();
+}
+
+function stopCamera() {
+  if (camStream) {
+    camStream.getTracks().forEach(t => t.stop());
+    camStream = null;
+  }
+  const vid = document.getElementById("camVideo");
+  if (vid) vid.style.display = "none";
+}
+
+function capturePhoto() {
+  const vid = document.getElementById("camVideo");
+  if (!vid || !vid.srcObject) {
+    document.getElementById("studioOutput").innerText = "Сначала включи камеру.";
+    return;
+  }
+  const canvas = document.getElementById("camCanvas");
+  canvas.width = vid.videoWidth || 640;
+  canvas.height = vid.videoHeight || 480;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+  attachedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+  attachedFileName = "camera_shot.jpg";
+  document.getElementById("attachInfo").innerText = "Прикреплён снимок с камеры: " + attachedFileName;
+  const cp = document.getElementById("camPreview");
+  cp.src = attachedDataUrl;
+  cp.style.display = "block";
+  switchView("studio", document.querySelector(".nav-btn"));
 }
 
 async function requestCode() {
-  const username = document.getElementById("tgNick").value.trim();
+  const username = document.getElementById("tgUsername").value.trim();
   const out = document.getElementById("authOutput");
-  out.innerText = "Отправляю запрос кода...";
+  out.innerText = "Отправляю код...";
   try {
     const r = await fetch("/api/auth/request_code", {
       method: "POST",
@@ -297,15 +446,14 @@ async function requestCode() {
     const d = await r.json();
     out.innerText = d.ok ? d.message : (d.error || "Ошибка");
   } catch (e) {
-    out.innerText = "Ошибка соединения: " + e;
+    out.innerText = "Ошибка: " + e;
   }
 }
 
 async function verifyCode() {
-  const username = document.getElementById("tgNick").value.trim();
+  const username = document.getElementById("tgUsername").value.trim();
   const code = document.getElementById("tgCode").value.trim();
   const out = document.getElementById("authOutput");
-  out.innerText = "Проверяю код...";
   try {
     const r = await fetch("/api/auth/verify_code", {
       method: "POST",
@@ -314,13 +462,13 @@ async function verifyCode() {
     });
     const d = await r.json();
     if (d.ok) {
-      document.getElementById("authBadge").innerText = "@" + d.username;
+      document.getElementById("userStatus").innerText = "Сессия: @" + d.username;
       out.innerText = d.message;
     } else {
       out.innerText = d.error || "Неверный код";
     }
   } catch (e) {
-    out.innerText = "Ошибка соединения: " + e;
+    out.innerText = "Ошибка: " + e;
   }
 }
 
@@ -328,36 +476,65 @@ async function doTap() {
   try {
     const r = await fetch("/api/tap", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({taps: 1})});
     const d = await r.json();
-    if (d.ok) syncCounters(d.clicker_taps, d.sub_tokens);
+    if (d.ok) syncStats(d.clicker_taps, d.sub_tokens);
   } catch (e) {}
 }
 
 async function doExchange() {
-  const out = document.getElementById("clickerOutput");
   try {
     const r = await fetch("/api/exchange", {method: "POST"});
     const d = await r.json();
-    syncCounters(d.clicker_taps, d.sub_tokens);
-    out.innerText = d.ok ? ("Начислено +" + d.added_tokens + " токенов.") : (d.error || "Недостаточно тапов.");
+    syncStats(d.clicker_taps, d.sub_tokens);
+    document.getElementById("studioOutput").innerText = d.ok ? ("Начислено +" + d.added_tokens + " токенов.") : (d.error || "Недостаточно тапов.");
   } catch (e) {}
 }
 
+async function toggleMaint(enabled) {
+  try {
+    const r = await fetch("/api/admin/maintenance", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({enabled})
+    });
+    const d = await r.json();
+    syncStats(undefined, undefined, d.maintenance_mode);
+    document.getElementById("adminOutput").innerText = "Техработы: " + (d.maintenance_mode ? "ВКЛ" : "ВЫКЛ");
+  } catch (e) {}
+}
+
+async function deployGithub() {
+  const out = document.getElementById("adminOutput");
+  out.innerText = "Выгружаю index.html на GitHub...";
+  try {
+    const r = await fetch("/api/admin/deploy_github", {method: "POST"});
+    const d = await r.json();
+    out.innerText = d.message || "Готово";
+  } catch (e) {
+    out.innerText = "Ошибка выгрузки: " + e;
+  }
+}
+
 async function sendPrompt() {
-  const box = document.getElementById("promptBox");
-  const out = document.getElementById("chatOutput");
+  const box = document.getElementById("promptInput");
+  const out = document.getElementById("studioOutput");
   const prompt = box.value.trim();
   const model = document.getElementById("modelSelect").value;
-  if (!prompt) return;
-  switchTab("chat", document.querySelector(".tab-btn"));
+  if (!prompt && !attachedFileName) return;
+  switchView("studio", document.querySelector(".nav-btn"));
   out.innerText = "Думаю...";
   try {
     const r = await fetch("/api/chat", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({prompt, model})
+      body: JSON.stringify({
+        prompt: prompt || ("Проанализируй вложение: " + attachedFileName),
+        model,
+        attachment_name: attachedFileName,
+        has_attachment: Boolean(attachedDataUrl)
+      })
     });
     const d = await r.json();
-    if (d.state) syncCounters(d.state.clicker_taps, d.state.sub_tokens);
+    if (d.state) syncStats(d.state.clicker_taps, d.state.sub_tokens, d.state.maintenance_mode);
     out.innerText = d.ok ? ("[" + d.model + "]\n\n" + d.reply) : (d.error || "Пока что не умеет. Дождись настройки админа");
     box.value = "";
   } catch (e) {
