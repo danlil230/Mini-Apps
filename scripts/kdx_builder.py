@@ -97,7 +97,7 @@ def scan_zip_archives(scan_dir: str, branch: str = "main", repo: str = "danlil23
 
 def make_snow_html(max_flakes: int = 85) -> str:
     return f"""{SNOW_START}
-<canvas id="kdx-snow" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;opacity:0.78;"></canvas>
+<canvas id="kdx-snow" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;opacity:0.75;"></canvas>
 <script>
 (function() {{
   const c = document.getElementById("kdx-snow");
@@ -111,10 +111,10 @@ def make_snow_html(max_flakes: int = 85) -> str:
   const flakes = Array.from({{ length: {int(max_flakes)} }}, () => ({{
     x: Math.random() * w,
     y: Math.random() * h,
-    r: Math.random() * 2.5 + 1.2,
-    vy: Math.random() * 1.1 + 0.5,
-    vx: (Math.random() - 0.5) * 0.7,
-    a: Math.random() * 0.6 + 0.3
+    r: Math.random() * 2.4 + 1.1,
+    vy: Math.random() * 1.05 + 0.45,
+    vx: (Math.random() - 0.5) * 0.65,
+    a: Math.random() * 0.55 + 0.3
   }}));
 
   window.addEventListener("resize", () => {{
@@ -134,7 +134,7 @@ def make_snow_html(max_flakes: int = 85) -> str:
       for (const f of flakes) {{
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,255,255," + f.a + ")";
+        ctx.fillStyle = "rgba(219, 238, 255, " + f.a + ")";
         ctx.fill();
         f.y += f.vy;
         f.x += f.vx + Math.sin(f.y * 0.02) * 0.25;
@@ -154,9 +154,12 @@ def make_snow_html(max_flakes: int = 85) -> str:
 def make_subs_html(subs: list[dict]) -> str:
     data_json = json.dumps(subs, ensure_ascii=False)
     return f"""{SUBS_START}
-<section id="kdx-subs-box" style="margin:18px 0;padding:20px;border:1px solid #05d9e8;border-radius:16px;background:#0f162c;color:#fff;">
-  <h3 style="margin:0 0 12px;color:#05d9e8;">⚡ Встроенные подписки и конфиги</h3>
-  <div id="kdx-subs-items" style="display:flex;flex-direction:column;gap:10px;"></div>
+<section id="kdx-subs-box" class="card-panel">
+  <div class="section-head">
+    <span class="badge-blue">КОНФИГИ И ПОДПИСКИ</span>
+    <h3>⚡ Встроенные подписки</h3>
+  </div>
+  <div id="kdx-subs-items" class="subs-list"></div>
 </section>
 <script>
 (function() {{
@@ -166,16 +169,19 @@ def make_subs_html(subs: list[dict]) -> str:
   wrap.innerHTML = "";
   list.forEach((item) => {{
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:#070913;border:1px solid rgba(255,255,255,0.08);";
+    row.className = "sub-row";
     const left = document.createElement("div");
-    left.innerHTML = "<strong>" + item.name + "</strong><div style='font-size:12px;color:#9aa8c7;'>" + (item.note || "Вставьте в клиент") + "</div>";
+    left.innerHTML = "<strong>" + item.name + "</strong><div class='sub-note'>" + (item.note || "Вставьте в клиент") + "</div>";
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.className = "btn-primary";
     btn.textContent = "Скопировать";
-    btn.style.cssText = "padding:8px 14px;border:none;border-radius:9px;cursor:pointer;font-weight:700;background:#ff2a6d;color:#fff;";
     btn.onclick = () => {{
       if (navigator.clipboard && navigator.clipboard.writeText) {{
-        navigator.clipboard.writeText(item.url).then(() => alert("Скопировано: " + item.name));
+        navigator.clipboard.writeText(item.url).then(() => {{
+          btn.textContent = "Скопировано ✓";
+          setTimeout(() => (btn.textContent = "Скопировать"), 1800);
+        }});
       }} else {{
         prompt("Скопируйте ссылку подписки:", item.url);
       }}
@@ -266,8 +272,7 @@ def generate_site_bundle(
         "repo": repo,
         "branch": branch,
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "zip_status": "in_development",
-        "certificate_valid_until": "2027-02",
+        "zip_password_hint": "danya1234",
         "license_valid_until": "2027",
         "telegram_url": "https://t.me/+c-jXwsei3IRlYjgy",
         "snow_enabled_by_default": snow_enabled,
@@ -292,44 +297,61 @@ def generate_site_bundle(
   <title>DanyaHub — Свой домен • Панель управления</title>
   <style>
     :root {{
-      --bg: #070913;
-      --card: #0f162c;
-      --text: #f4f7ff;
-      --muted: #9aa8c7;
-      --cyan: #05d9e8;
-      --pink: #ff2a6d;
-      --lime: #39ff14;
-      --gold: #ffd166;
+      --bg-deep: #040b1a;
+      --bg-mid: #08152e;
+      --card: rgba(12, 27, 58, 0.86);
+      --card-inner: rgba(7, 16, 36, 0.88);
+      --border: rgba(56, 189, 248, 0.28);
+      --border-strong: rgba(56, 189, 248, 0.55);
+      --text: #f0f6ff;
+      --muted: #9ec0e6;
+      --blue: #2563eb;
+      --blue-bright: #3b82f6;
+      --sky: #38bdf8;
+      --cyan: #06b6d4;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --seal-red: #ef4444;
     }}
     * {{ box-sizing: border-box; }}
+    html {{ scroll-behavior: smooth; }}
     body {{
       margin: 0;
-      padding: 0 16px 48px;
+      padding: 0 16px 56px;
       background:
-        radial-gradient(circle at 12% 8%, rgba(5, 217, 232, 0.16), transparent 36%),
-        radial-gradient(circle at 88% 12%, rgba(255, 42, 109, 0.16), transparent 38%),
-        var(--bg);
+        radial-gradient(circle at 12% 6%, rgba(37, 99, 235, 0.34), transparent 38%),
+        radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.24), transparent 40%),
+        radial-gradient(circle at 50% 90%, rgba(14, 165, 233, 0.16), transparent 45%),
+        linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-mid) 100%);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
     }}
     .wrap {{
-      max-width: 900px;
+      max-width: 920px;
       margin: 0 auto;
       position: relative;
       z-index: 10;
     }}
+
+    /* Верхняя панель */
     .topbar {{
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 14px 16px;
-      margin: 14px 0 18px;
+      padding: 13px 16px;
+      margin: 16px 0 20px;
       border-radius: 16px;
-      background: rgba(15, 22, 44, 0.92);
-      border: 1px solid rgba(5, 217, 232, 0.28);
-      backdrop-filter: blur(8px);
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(2, 8, 23, 0.45);
+    }}
+    .brand-mini {{
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }}
     .burger-btn {{
       display: inline-flex;
@@ -337,15 +359,17 @@ def generate_site_bundle(
       gap: 10px;
       padding: 9px 14px;
       border-radius: 11px;
-      border: 1px solid rgba(5, 217, 232, 0.45);
-      background: #0b1021;
-      color: #fff;
+      border: 1px solid var(--border-strong);
+      background: rgba(15, 35, 74, 0.9);
+      color: #ffffff;
       font-weight: 700;
       font-size: 14px;
       cursor: pointer;
+      transition: all 0.2s ease;
     }}
     .burger-btn:hover {{
-      border-color: var(--pink);
+      background: var(--blue);
+      border-color: var(--sky);
     }}
     .burger-lines {{
       display: inline-flex;
@@ -358,15 +382,17 @@ def generate_site_bundle(
       height: 2px;
       width: 100%;
       border-radius: 2px;
-      background: linear-gradient(90deg, var(--cyan), var(--pink));
+      background: var(--sky);
     }}
+
+    /* Рычажок снежка */
     .snow-switch-wrap {{
       display: inline-flex;
       align-items: center;
       gap: 10px;
       font-size: 13px;
       font-weight: 600;
-      color: #dce6ff;
+      color: #dbeafe;
     }}
     .switch {{
       position: relative;
@@ -374,17 +400,13 @@ def generate_site_bundle(
       width: 48px;
       height: 26px;
     }}
-    .switch input {{
-      opacity: 0;
-      width: 0;
-      height: 0;
-    }}
+    .switch input {{ opacity: 0; width: 0; height: 0; }}
     .slider {{
       position: absolute;
       cursor: pointer;
       inset: 0;
-      background: #1b2544;
-      border: 1px solid rgba(255,255,255,0.18);
+      background: #132852;
+      border: 1px solid var(--border);
       transition: .25s;
       border-radius: 999px;
     }}
@@ -395,96 +417,66 @@ def generate_site_bundle(
       width: 18px;
       left: 3px;
       bottom: 3px;
-      background: #ffffff;
+      background: #e0f2fe;
       transition: .25s;
       border-radius: 50%;
     }}
     input:checked + .slider {{
-      background: linear-gradient(90deg, var(--cyan), var(--lime));
+      background: linear-gradient(90deg, var(--blue-bright), var(--sky));
+      border-color: var(--sky);
     }}
     input:checked + .slider:before {{
       transform: translateX(22px);
-      background: #070913;
+      background: #041024;
     }}
+
+    /* Бургер-меню */
     .drawer {{
       display: none;
-      margin: -10px 0 18px;
+      margin: -12px 0 20px;
       padding: 16px;
       border-radius: 16px;
-      background: #0d1326;
-      border: 1px solid var(--pink);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      background: rgba(10, 23, 50, 0.96);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 14px 34px rgba(2, 8, 23, 0.6);
     }}
-    .drawer.open {{
-      display: block;
-    }}
+    .drawer.open {{ display: block; }}
     .drawer-links {{
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
     }}
     .drawer-link {{
-      padding: 9px 14px;
-      border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.14);
-      background: #131c38;
-      color: #fff;
+      padding: 10px 15px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: rgba(23, 49, 99, 0.75);
+      color: #f0f6ff;
       font-weight: 600;
       font-size: 13px;
       text-decoration: none;
       cursor: pointer;
+      transition: all 0.18s ease;
+    }}
+    .drawer-link:hover {{
+      border-color: var(--sky);
+      background: var(--blue);
     }}
     .drawer-link.license-trigger {{
-      border-color: var(--gold);
-      color: var(--gold);
+      background: linear-gradient(135deg, #1d4ed8, #0284c7);
+      border-color: var(--sky);
+      color: #ffffff;
     }}
-    .modal-backdrop {{
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(3, 5, 12, 0.8);
-      z-index: 50;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }}
-    .modal-backdrop.open {{
-      display: flex;
-    }}
-    .modal-box {{
-      max-width: 520px;
-      width: 100%;
-      background: #0f162c;
-      border: 2px solid var(--gold);
-      border-radius: 18px;
-      padding: 22px;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
-    }}
-    .modal-box h3 {{
-      margin: 0 0 10px;
-      color: var(--gold);
-      font-size: 20px;
-    }}
-    .modal-box p {{
-      margin: 0 0 12px;
-      color: #e4ecff;
-      font-size: 14px;
-      line-height: 1.55;
-    }}
-    .modal-actions {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 16px;
-    }}
+
+    /* Главная шапка с котиком */
     .hero {{
       text-align: center;
-      padding: 28px 20px;
-      border-radius: 20px;
-      background: linear-gradient(145deg, rgba(15, 22, 44, 0.94), rgba(10, 14, 28, 0.96));
-      border: 1px solid rgba(5, 217, 232, 0.35);
-      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
-      margin-bottom: 20px;
+      padding: 32px 22px;
+      border-radius: 22px;
+      background: linear-gradient(160deg, rgba(15, 34, 72, 0.92), rgba(7, 17, 38, 0.95));
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 16px 42px rgba(2, 8, 23, 0.55);
+      margin-bottom: 22px;
     }}
     .cat-logo {{
       width: 96px;
@@ -494,42 +486,49 @@ def generate_site_bundle(
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(135deg, #ff2a6d, #ff9f1c, #39ff14, #05d9e8, #9b5de5);
+      background: linear-gradient(135deg, #38bdf8, #2563eb, #06b6d4);
       padding: 3px;
-      box-shadow: 0 0 24px rgba(5, 217, 232, 0.4);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.42);
     }}
     .cat-inner {{
       width: 100%;
       height: 100%;
       border-radius: 21px;
-      background: #0b1021;
+      background: #061024;
       display: flex;
       align-items: center;
       justify-content: center;
     }}
     .domain-badge {{
       display: inline-block;
-      padding: 5px 12px;
+      padding: 5px 14px;
       border-radius: 999px;
       font-size: 13px;
       font-weight: 700;
-      letter-spacing: 0.4px;
-      color: #070913;
-      background: linear-gradient(90deg, var(--cyan), var(--lime), var(--gold));
-      margin-bottom: 10px;
+      letter-spacing: 0.3px;
+      color: #031126;
+      background: linear-gradient(90deg, #7dd3fc, #38bdf8);
+      margin-bottom: 12px;
     }}
     h1 {{
-      margin: 0 0 8px;
-      font-size: clamp(24px, 4vw, 34px);
+      margin: 0 0 10px;
+      font-size: clamp(24px, 4vw, 35px);
       line-height: 1.2;
-      background: linear-gradient(90deg, #ffffff, #05d9e8, #ff7eb3);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: #ffffff;
+      text-shadow: 0 2px 16px rgba(56, 189, 248, 0.3);
     }}
     .subtitle {{
-      margin: 0 0 16px;
+      margin: 0 auto 18px;
+      max-width: 620px;
       color: var(--muted);
       font-size: 15px;
+      line-height: 1.5;
+    }}
+    .hero-actions {{
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
     }}
     .tg-btn {{
       display: inline-flex;
@@ -537,57 +536,75 @@ def generate_site_bundle(
       gap: 10px;
       padding: 11px 18px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #24A1DE, #1b86ba);
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
       color: #ffffff;
       font-weight: 700;
       font-size: 14px;
       text-decoration: none;
-      box-shadow: 0 6px 20px rgba(36, 161, 222, 0.35);
+      box-shadow: 0 8px 22px rgba(14, 165, 233, 0.35);
       transition: transform 0.18s ease, box-shadow 0.18s ease;
     }}
     .tg-btn:hover {{
       transform: translateY(-2px);
-      box-shadow: 0 10px 26px rgba(36, 161, 222, 0.5);
+      box-shadow: 0 12px 28px rgba(14, 165, 233, 0.5);
     }}
+    .btn-outline {{
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 12px;
+      background: rgba(15, 35, 74, 0.85);
+      border: 1px solid var(--border-strong);
+      color: #e0f2fe;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }}
+    .btn-outline:hover {{
+      background: rgba(37, 99, 235, 0.35);
+      border-color: #7dd3fc;
+    }}
+
+    /* Две плашечки рядом */
     .cards-row {{
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 16px;
-      margin-bottom: 20px;
+      margin-bottom: 22px;
     }}
     @media (max-width: 680px) {{
-      .cards-row {{
-        grid-template-columns: 1fr;
-      }}
+      .cards-row {{ grid-template-columns: 1fr; }}
     }}
     .info-card {{
       background: var(--card);
-      border-radius: 16px;
-      padding: 20px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      border-radius: 18px;
+      padding: 22px;
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 10px 28px rgba(2, 8, 23, 0.4);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
     }}
-    .card-sec {{ border-top: 3px solid var(--lime); }}
-    .card-hub {{ border-top: 3px solid var(--pink); }}
+    .card-sec {{ border-top: 3px solid var(--sky); }}
+    .card-hub {{ border-top: 3px solid var(--blue-bright); }}
     .card-tag {{
       font-size: 12px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.6px;
+      color: var(--sky);
       margin-bottom: 6px;
     }}
-    .card-sec .card-tag {{ color: var(--lime); }}
-    .card-hub .card-tag {{ color: var(--pink); }}
     .info-card h2 {{
       margin: 0 0 10px;
       font-size: 20px;
       color: #ffffff;
     }}
     .info-card p {{
-      margin: 0 0 14px;
+      margin: 0 0 16px;
       color: var(--muted);
       font-size: 14px;
       line-height: 1.55;
@@ -600,50 +617,55 @@ def generate_site_bundle(
     }}
     .pill {{
       font-size: 12px;
-      padding: 6px 10px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #dce6ff;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      background: rgba(30, 64, 175, 0.35);
+      border: 1px solid var(--border);
+      color: #dbeafe;
       text-decoration: none;
     }}
-    .zip-section {{
-      background: var(--card);
-      border: 1px solid rgba(255, 209, 102, 0.4);
-      border-radius: 18px;
-      padding: 22px;
-      margin-bottom: 20px;
+    .pill:hover {{
+      border-color: var(--sky);
+      color: #ffffff;
     }}
-    .dev-banner {{
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 14px 16px;
-      border-radius: 12px;
-      background: rgba(255, 209, 102, 0.12);
-      border: 1px solid var(--gold);
+
+    /* Панели разделов */
+    .card-panel {{
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      margin-bottom: 22px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(2, 8, 23, 0.45);
+    }}
+    .section-head {{
       margin-bottom: 14px;
     }}
-    .dev-badge {{
+    .section-head h3 {{
+      margin: 6px 0 0;
+      font-size: 21px;
+      color: #ffffff;
+    }}
+    .badge-blue {{
+      display: inline-block;
       padding: 4px 10px;
       border-radius: 8px;
-      background: var(--gold);
-      color: #070913;
+      font-size: 11px;
       font-weight: 800;
-      font-size: 12px;
-      white-space: nowrap;
+      letter-spacing: 0.5px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid var(--border-strong);
+      color: var(--sky);
     }}
-    .zip-note {{
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.6;
-      margin: 0 0 16px;
-    }}
+
+    /* Сканер ZIP */
     .zip-files-box {{
-      padding: 14px;
-      border-radius: 12px;
-      background: #070913;
-      border: 1px dashed rgba(5, 217, 232, 0.45);
+      padding: 16px;
+      border-radius: 14px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
       margin-bottom: 18px;
     }}
     .zip-item {{
@@ -652,45 +674,212 @@ def generate_site_bundle(
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: #0f162c;
-      margin-top: 8px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(15, 34, 72, 0.85);
+      border: 1px solid var(--border);
+      margin-top: 10px;
     }}
-    .btn-download {{
-      padding: 8px 14px;
-      border-radius: 9px;
+    .btn-primary {{
+      padding: 9px 16px;
+      border-radius: 10px;
       border: none;
-      background: linear-gradient(90deg, var(--cyan), var(--lime));
-      color: #070913;
-      font-weight: 800;
+      background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+      color: #ffffff;
+      font-weight: 700;
       font-size: 13px;
       text-decoration: none;
       cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+      transition: transform 0.15s ease, filter 0.15s ease;
     }}
+    .btn-primary:hover {{
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }}
+
+    /* Инструкция распаковки */
     .steps-list {{
       display: flex;
       flex-direction: column;
       gap: 12px;
-      margin-top: 12px;
     }}
     .step-item {{
-      padding: 14px 16px;
-      border-radius: 12px;
-      background: #0a0f20;
-      border-left: 3px solid var(--cyan);
+      padding: 16px 18px;
+      border-radius: 14px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--sky);
+      font-size: 14px;
+      line-height: 1.6;
+      color: #e2eeff;
+    }}
+    .step-item strong {{ color: #7dd3fc; }}
+    .warn-callout {{
+      margin-bottom: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      font-weight: 600;
+      font-size: 13px;
+    }}
+    .pass-box {{
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      background: rgba(37, 99, 235, 0.25);
+      border: 1px solid var(--border-strong);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px;
+      color: #ffffff;
+    }}
+    .copy-mini {{
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--sky);
+      background: #0c2147;
+      color: #7dd3fc;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }}
+
+    /* Подписки */
+    .subs-list {{
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }}
+    .sub-row {{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 13px 15px;
+      border-radius: 13px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+    }}
+    .sub-note {{
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }}
+
+    /* Модальное окно Лицензии + Генератор с печатью ОПЕЧАТАНО */
+    .modal-backdrop {{
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 18, 0.84);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+    }}
+    .modal-backdrop.open {{ display: flex; }}
+    .modal-box {{
+      max-width: 580px;
+      width: 100%;
+      background: #0b1938;
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+    }}
+    .modal-box h3 {{
+      margin: 0 0 10px;
+      color: #ffffff;
+      font-size: 20px;
+    }}
+    .modal-box p {{
+      margin: 0 0 12px;
+      color: var(--muted);
       font-size: 14px;
       line-height: 1.55;
-      color: #e2e9fb;
     }}
-    .step-item strong {{
-      color: var(--cyan);
+    .gen-form {{
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 14px 0;
     }}
+    .gen-input {{
+      flex: 1 1 220px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: #061024;
+      color: #ffffff;
+      font-size: 14px;
+      outline: none;
+    }}
+    .gen-input:focus {{
+      border-color: var(--sky);
+    }}
+    .license-doc {{
+      position: relative;
+      margin-top: 14px;
+      padding: 18px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #07132b, #0d2147);
+      border: 1px solid var(--sky);
+      color: #e2eeff;
+      font-size: 13px;
+      line-height: 1.6;
+    }}
+    .seal-badge {{
+      display: inline-block;
+      padding: 3px 10px;
+      border: 2px solid var(--seal-red);
+      border-radius: 6px;
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.14);
+      font-weight: 900;
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      transform: rotate(-3deg);
+      margin-bottom: 8px;
+    }}
+    .sig-line {{
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed rgba(125, 211, 252, 0.35);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: #93c5fd;
+    }}
+    .sig-hand {{
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 16px;
+      color: #7dd3fc;
+    }}
+    .modal-actions {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }}
+
+    /* Подвал */
     footer {{
       text-align: center;
       margin-top: 28px;
       padding: 18px 12px;
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      border-top: 1px solid var(--border);
       font-size: 13px;
       color: var(--muted);
     }}
@@ -699,10 +888,12 @@ def generate_site_bundle(
 <body>
   <div class="wrap">
     <nav class="topbar" aria-label="Навигация">
-      <button type="button" class="burger-btn" id="burgerBtn" aria-expanded="false">
-        <span class="burger-lines"><span></span><span></span><span></span></span>
-        <span>Меню</span>
-      </button>
+      <div class="brand-mini">
+        <button type="button" class="burger-btn" id="burgerBtn" aria-expanded="false">
+          <span class="burger-lines"><span></span><span></span><span></span></span>
+          <span>Меню</span>
+        </button>
+      </div>
 
       <div class="snow-switch-wrap">
         <span>❄️ Снежок</span>
@@ -715,9 +906,9 @@ def generate_site_bundle(
 
     <div class="drawer" id="burgerDrawer">
       <div class="drawer-links">
-        <button type="button" class="drawer-link license-trigger" id="openLicenseBtn">📜 Лицензия на гайды</button>
+        <button type="button" class="drawer-link license-trigger" id="openLicenseBtn">📜 Индивидуальная лицензия</button>
         <a class="drawer-link" href="#zip-guides">📦 ZIP-архив и инструкция</a>
-        <a class="drawer-link" href="#kdx-subs-box">⚡ Подписки и конфиги</a>
+        <a class="drawer-link" href="#kdx-subs-box">⚡ Конфиги и подписки</a>
         <a class="drawer-link" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал</a>
       </div>
     </div>
@@ -726,32 +917,35 @@ def generate_site_bundle(
       <div class="cat-logo" title="DanyaHub Cat">
         <div class="cat-inner">
           <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M14 26L10 10L25 18C27.2 17.3 29.6 17 32 17C34.4 17 36.8 17.3 39 18L54 10L50 26C52.6 29.4 54 33.5 54 38C54 49 44.2 55 32 55C19.8 55 10 49 10 38C10 33.5 11.4 29.4 14 26Z" fill="#162040" stroke="#05D9E8" stroke-width="2.5" stroke-linejoin="round"/>
-            <path d="M15 22L13 13L22 18" fill="#FF2A6D"/>
-            <path d="M49 22L51 13L42 18" fill="#FF2A6D"/>
-            <circle cx="24" cy="35" r="3.5" fill="#39FF14"/>
-            <circle cx="40" cy="35" r="3.5" fill="#39FF14"/>
-            <circle cx="25" cy="34" r="1.2" fill="#FFFFFF"/>
-            <circle cx="41" cy="34" r="1.2" fill="#FFFFFF"/>
-            <path d="M29 41L32 44L35 41H29Z" fill="#FF2A6D"/>
-            <path d="M26 46C28 48 30.5 48 32 45.5C33.5 48 36 48 38 46" stroke="#05D9E8" stroke-width="2" stroke-linecap="round"/>
-            <line x1="6" y1="36" x2="16" y2="38" stroke="#FFD166" stroke-width="1.8" stroke-linecap="round"/>
-            <line x1="6" y1="42" x2="16" y2="41" stroke="#FFD166" stroke-width="1.8" stroke-linecap="round"/>
-            <line x1="48" y1="38" x2="58" y2="36" stroke="#FFD166" stroke-width="1.8" stroke-linecap="round"/>
-            <line x1="48" y1="41" x2="58" y2="42" stroke="#FFD166" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M14 26L10 10L25 18C27.2 17.3 29.6 17 32 17C34.4 17 36.8 17.3 39 18L54 10L50 26C52.6 29.4 54 33.5 54 38C54 49 44.2 55 32 55C19.8 55 10 49 10 38C10 33.5 11.4 29.4 14 26Z" fill="#0d2247" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M15 22L13 13L22 18" fill="#2563eb"/>
+            <path d="M49 22L51 13L42 18" fill="#2563eb"/>
+            <circle cx="24" cy="35" r="3.5" fill="#7dd3fc"/>
+            <circle cx="40" cy="35" r="3.5" fill="#7dd3fc"/>
+            <circle cx="25" cy="34" r="1.2" fill="#ffffff"/>
+            <circle cx="41" cy="34" r="1.2" fill="#ffffff"/>
+            <path d="M29 41L32 44L35 41H29Z" fill="#38bdf8"/>
+            <path d="M26 46C28 48 30.5 48 32 45.5C33.5 48 36 48 38 46" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>
+            <line x1="6" y1="36" x2="16" y2="38" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
+            <line x1="6" y1="42" x2="16" y2="41" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
+            <line x1="48" y1="38" x2="58" y2="36" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
+            <line x1="48" y1="41" x2="58" y2="42" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
         </div>
       </div>
       <div class="domain-badge">danyahub.site • Домен свой</div>
       <h1>Встречайте новый сайт на новом домене!</h1>
-      <p class="subtitle">Официальный центр Дани: конфиги, ZIP-архивы с инструкциями, лицензия и обновления.</p>
+      <p class="subtitle">Официальная панель управления Дани: конфиги, защищённые ZIP-архивы с инструкциями и лицензии.</p>
 
-      <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-        </svg>
-        <span>Telegram-канал DanyaHub</span>
-      </a>
+      <div class="hero-actions">
+        <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+          </svg>
+          <span>Telegram-канал DanyaHub</span>
+        </a>
+        <button type="button" class="btn-outline" id="heroLicenseBtn">📜 Получить лицензию</button>
+      </div>
     </header>
 
     <section class="cards-row">
@@ -761,7 +955,7 @@ def generate_site_bundle(
           <h2>Безопасность</h2>
           <p>
             Сайт работает по защищённому <strong>HTTPS-протоколу</strong> — браузеры не будут тебе писать,
-            что «данные могут перехватить злоумышленники» и пугать страшными предупреждениями. Всё шифруется штатно.
+            что «данные могут перехватить злоумышленники». Соединение зашифровано и проверено.
           </p>
         </div>
         <div class="pill-list">
@@ -775,56 +969,50 @@ def generate_site_bundle(
           <div class="card-tag">Панель управления</div>
           <h2>Dania Hub — не просто так</h2>
           <p>
-            Панель управления. Здесь ты можешь скачать мои конфиги, если я их выложу,
-            а также забрать <strong>ZIP-архив</strong> и небольшую десятку гайдов с <code>README.md</code>.
+            Панель управления. Здесь ты можешь скачать мои конфиги, когда я их выложу,
+            а также забрать <strong>ZIP-архив</strong> и десятку гайдов с <code>README.md</code>.
           </p>
         </div>
         <div class="pill-list">
           <a class="pill" href="#kdx-subs-box">⚡ Конфиги</a>
           <a class="pill" href="#zip-guides">📦 ZIP-архив</a>
-          <a class="pill" href="#zip-guides">📘 10 гайдов &amp; README.md</a>
+          <a class="pill" href="#zip-guides">📘 README.md и гайды</a>
         </div>
       </article>
     </section>
 
-    <section class="zip-section" id="zip-guides">
-      <div class="dev-banner">
-        <span class="dev-badge">В РАЗРАБОТКЕ</span>
-        <div>
-          <strong>ZIP-архив инструкции и гайдов от Дани 2026 пока в разработке!</strong>
-          <div style="font-size:13px;color:#e8dfbe;margin-top:4px;">
-            Как только архив появится в основной ветке <code>main</code> репозитория, сканер подхватит его автоматически.
-          </div>
-        </div>
+    <section class="card-panel" id="zip-guides">
+      <div class="section-head">
+        <span class="badge-blue">АРХИВ И РАСПАКОВКА</span>
+        <h3>📦 ZIP-архив и короткая инструкция</h3>
       </div>
 
-      <p class="zip-note">
-        Пока Даня его разрабатывает, до какого числа он актуален — неизвестно. По крайней мере,
-        <strong>каждый месяц ZIP-архив пересоздаётся</strong>, если он не актуален: создатель каждый месяц
-        перепроверяет все странички и смотрит, актуальны ли все ссылки на гайды и т.д.
-        Если нет — тогда ZIP-архив редактируется и появляется новая версия.
-      </p>
-
       <div class="zip-files-box">
-        <div style="font-weight:700;color:var(--cyan);font-size:14px;">🔍 Сканер репозитория (ветка main • {manifest_json_name}):</div>
+        <div style="font-weight:700;color:var(--sky);font-size:14px;">🔍 Сканер репозитория (ветка main • {manifest_json_name}):</div>
         <div id="zipFilesContainer" style="font-size:13px;color:var(--muted);margin-top:6px;">
           Проверяем наличие ZIP-архивов в репозитории...
         </div>
       </div>
 
-      <h3 style="margin:0 0 10px;color:#ffffff;">📋 Инструкция: как правильно воспользоваться моим ZIP-архивом</h3>
       <div class="steps-list">
         <div class="step-item">
-          <strong>1. Скачай файл.</strong> Просто кликни на файл — наш скрипт сразу скачает его тебе в «Загрузки». Нажал, браузер его скачал, и всё.
+          <div class="warn-callout">
+            ⚠️ Внимание: Google Files не может распаковать этот архив, так как он сильно зашифрован и там имеется пароль!
+          </div>
+          <strong>1. Как распаковать безопасно:</strong> если у тебя <strong>Xiaomi</strong> или другое устройство, зайди в <strong>системный проводник</strong> (стандартный «Проводник» / «Мои файлы»), найди наш скачанный архив, нажми на него и введи пароль:
+          <div>
+            <span class="pass-box">
+              <span>Пароль: <strong id="zipPassText">danya1234</strong></span>
+              <button type="button" class="copy-mini" id="copyPassBtn">Копировать</button>
+            </span>
+          </div>
         </div>
+
         <div class="step-item">
-          <strong>2. Открой его.</strong> Желательно зайти в приложение <strong>Google Files</strong> (Files by Google) — на всех Android-устройствах оно уже предустановлено.
-        </div>
-        <div class="step-item">
-          <strong>3. Тыкни на архив и распакуй.</strong> Внутри появится много файлов. После распаковки нажми <strong>«Удалить архив»</strong> (желательно): если копия архива не нужна, можешь выделить эту галочку — тогда исходный архив перекинется в корзину и автоматически удалится через 30 дней.
-        </div>
-        <div class="step-item">
-          <strong>4. Прочти README.md.</strong> Там будут все наши мини-лицензии, которые можно получить на сайте, а также сертификаты на мои фирменные гайды. Если они устареют, ZIP-архив нужно незамедлительно заменить. Актуальные сертификаты действуют до <strong>февраля 2027 года (02.2027)</strong> — если срок действия закончится, гайды устареют, и создатель перевыпустит новый выпуск.
+          <strong>2. Всё необходимое в архиве уже имеется:</strong> внутри есть первая инструкция <code>README.md</code> и приложенная лицензия при необходимости. Она действует до <strong>2027 года</strong> и является <strong>общественной</strong> (подходит для личного использования и отправки друзьям). Чтобы публиковать контент в сеть, получи индивидуальную подписанную лицензию прямо на сайте:
+          <div style="margin-top:10px;">
+            <button type="button" class="btn-primary" id="inlineLicenseBtn">🖋️ Сгенерировать индивидуальную лицензию</button>
+          </div>
         </div>
       </div>
     </section>
@@ -836,20 +1024,37 @@ def generate_site_bundle(
     </footer>
   </div>
 
+  <!-- Модальное окно генерации индивидуальной лицензии -->
   <div class="modal-backdrop" id="licenseModal" role="dialog" aria-modal="true" aria-labelledby="licTitle">
     <div class="modal-box">
-      <h3 id="licTitle">📜 Лицензия на отправку и использование моих гайдов</h3>
+      <h3 id="licTitle">📜 Индивидуальная лицензия DanyaHub</h3>
       <p>
-        <strong>Лицензия на отправку и использование моих гайдов.</strong> Всё довольно просто — ты уже открыл и можешь скачать свою копию лицензии!
+        Общественная лицензия уже вложена в архив и действует до <strong>2027 года</strong>.
+        Если ты хочешь <strong>публиковать контент в сеть</strong> (а не просто делиться с друзьями), впиши своё имя или ник и сгенерируй индивидуальную подписанную лицензию:
       </p>
-      <p>
-        Лицензия действительна до <strong>2027 года</strong> (актуальные сертификаты гайдов действуют до февраля 2027 года).
-        Чтобы владелец был в курсе использования или пересылки фирменных гайдов, обязательно перейди в наш Telegram-канал:
-      </p>
+
+      <div class="gen-form">
+        <input type="text" class="gen-input" id="holderNameInput" placeholder="Введи своё имя или никнейм..." maxlength="48" />
+        <button type="button" class="btn-primary" id="generateLicenseBtn">⚡ Сгенерировать</button>
+      </div>
+
+      <div class="license-doc" id="licensePreview">
+        <div class="seal-badge">ОПЕЧАТАНО</div>
+        <div><strong>ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ НА ПУБЛИКАЦИЮ КОНТЕНТА DANYAHUB</strong></div>
+        <div style="margin-top:6px;">Выдана пользователю: <strong id="licHolderOut">Гость DanyaHub</strong></div>
+        <div>Номер документа: <strong id="licIdOut">DH-2026-8841</strong></div>
+        <div>Права: разрешено использование, отправка и публикация в сеть со ссылкой на DanyaHub.</div>
+        <div>Срок действия: <strong>до 2027 года</strong> • Статус: <strong>Подписано и опечатано</strong></div>
+        <div class="sig-line">
+          <span>Подпись владельца: <span class="sig-hand">Даня • DanyaHub</span></span>
+          <span id="licDateOut">2026</span>
+        </div>
+      </div>
+
       <div class="modal-actions">
-        <button type="button" class="btn-download" id="downloadLicenseBtn">⬇️ Скачать лицензию (.txt)</button>
+        <button type="button" class="btn-primary" id="downloadLicenseBtn">⬇️ Скачать подписанную лицензию</button>
         <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">
-          ✈️ Перейти в Telegram-канал
+          ✈️ Telegram-канал
         </a>
         <button type="button" class="drawer-link" id="closeLicenseBtn">Закрыть</button>
       </div>
@@ -860,6 +1065,7 @@ def generate_site_bundle(
 
   <script>
   (function() {{
+    // 1. Бургер-меню
     const burgerBtn = document.getElementById("burgerBtn");
     const burgerDrawer = document.getElementById("burgerDrawer");
     if (burgerBtn && burgerDrawer) {{
@@ -869,34 +1075,83 @@ def generate_site_bundle(
       }});
     }}
 
-    const licenseModal = document.getElementById("licenseModal");
-    const openLicenseBtn = document.getElementById("openLicenseBtn");
-    const closeLicenseBtn = document.getElementById("closeLicenseBtn");
-    const downloadLicenseBtn = document.getElementById("downloadLicenseBtn");
-
-    if (openLicenseBtn && licenseModal) {{
-      openLicenseBtn.addEventListener("click", () => {{
-        licenseModal.classList.add("open");
-        if (burgerDrawer) burgerDrawer.classList.remove("open");
+    // 2. Копирование пароля danya1234
+    const copyPassBtn = document.getElementById("copyPassBtn");
+    if (copyPassBtn) {{
+      copyPassBtn.addEventListener("click", () => {{
+        if (navigator.clipboard && navigator.clipboard.writeText) {{
+          navigator.clipboard.writeText("danya1234").then(() => {{
+            copyPassBtn.textContent = "Скопировано ✓";
+            setTimeout(() => (copyPassBtn.textContent = "Копировать"), 1800);
+          }});
+        }} else {{
+          prompt("Пароль от архива:", "danya1234");
+        }}
       }});
     }}
+
+    // 3. Модальное окно и генератор индивидуальной подписанной лицензии
+    const licenseModal = document.getElementById("licenseModal");
+    const openTriggers = [
+      document.getElementById("openLicenseBtn"),
+      document.getElementById("heroLicenseBtn"),
+      document.getElementById("inlineLicenseBtn")
+    ].filter(Boolean);
+    const closeLicenseBtn = document.getElementById("closeLicenseBtn");
+    const generateLicenseBtn = document.getElementById("generateLicenseBtn");
+    const downloadLicenseBtn = document.getElementById("downloadLicenseBtn");
+    const holderNameInput = document.getElementById("holderNameInput");
+    const licHolderOut = document.getElementById("licHolderOut");
+    const licIdOut = document.getElementById("licIdOut");
+    const licDateOut = document.getElementById("licDateOut");
+
+    function refreshLicensePreview() {{
+      const rawName = (holderNameInput && holderNameInput.value.trim()) || "Гость DanyaHub";
+      const randomNum = Math.floor(1000 + Math.random() * 9000);
+      const today = new Date().toLocaleDateString("ru-RU");
+      if (licHolderOut) licHolderOut.textContent = rawName;
+      if (licIdOut) licIdOut.textContent = "DH-2026-" + randomNum;
+      if (licDateOut) licDateOut.textContent = "Выдано: " + today;
+    }}
+
+    openTriggers.forEach((btn) => {{
+      btn.addEventListener("click", () => {{
+        refreshLicensePreview();
+        if (licenseModal) licenseModal.classList.add("open");
+        if (burgerDrawer) burgerDrawer.classList.remove("open");
+      }});
+    }});
+
+    if (generateLicenseBtn) {{
+      generateLicenseBtn.addEventListener("click", refreshLicensePreview);
+    }}
+
     if (closeLicenseBtn && licenseModal) {{
       closeLicenseBtn.addEventListener("click", () => licenseModal.classList.remove("open"));
       licenseModal.addEventListener("click", (e) => {{
         if (e.target === licenseModal) licenseModal.classList.remove("open");
       }});
     }}
+
     if (downloadLicenseBtn) {{
       downloadLicenseBtn.addEventListener("click", () => {{
+        const holder = (licHolderOut && licHolderOut.textContent) || "Гость DanyaHub";
+        const docId = (licIdOut && licIdOut.textContent) || "DH-2026-8841";
+        const issued = (licDateOut && licDateOut.textContent) || "2026";
         const licText = [
-          "ЛИЦЕНЗИЯ НА ОТПРАВКУ И ИСПОЛЬЗОВАНИЕ ФИРМЕННЫХ ГАЙДОВ DANYAHUB",
-          "==============================================================",
-          "Владелец и создатель: Даня (DanyaHub • danyahub.site)",
-          "Статус: Выдана пользователю сайта danyahub.site",
-          "Срок действия лицензии: до 2027 года",
-          "Сертификаты актуальности гайдов: действительны до 02.2027 (февраль 2027 года)",
+          "============================================================",
+          "  [ ОПЕЧАТАНО ]   ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ DANYAHUB",
+          "============================================================",
+          "Документ №: " + docId,
+          "Выдана пользователю: " + holder,
+          "Статус: Индивидуальная (разрешена публикация контента в сеть)",
+          "Срок действия: до 2027 года",
+          issued,
           "",
-          "Чтобы владелец был в курсе, загляни в Telegram-канал:",
+          "Подпись владельца: Даня (DanyaHub • danyahub.site)",
+          "Печать: [ ОПЕЧАТАНО — ПОДЛИННИК DANYAHUB ]",
+          "",
+          "Telegram-канал владельца (чтобы быть в курсе):",
           "https://t.me/+c-jXwsei3IRlYjgy",
           "",
           "Создано с энтузиастом Даней и кошечками, которые грузят ёлочку."
@@ -905,7 +1160,7 @@ def generate_site_bundle(
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "DanyaHub_License_2027.txt";
+        a.download = "DanyaHub_Individual_License_2027.txt";
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -913,6 +1168,7 @@ def generate_site_bundle(
       }});
     }}
 
+    // 4. Рычажок снежка
     const snowToggle = document.getElementById("snowToggle");
     if (snowToggle) {{
       try {{
@@ -929,13 +1185,14 @@ def generate_site_bundle(
       }});
     }}
 
+    // 5. Загрузка JSON-манифеста и вывод найденных ZIP-архивов
     const zipContainer = document.getElementById("zipFilesContainer");
     fetch("./{manifest_json_name}", {{ cache: "no-store" }})
       .then((res) => res.ok ? res.json() : Promise.reject(new Error("Manifest not found")))
       .then((data) => {{
         const archives = Array.isArray(data.zip_archives) ? data.zip_archives : [];
         if (!archives.length) {{
-          zipContainer.innerHTML = "Пока в основной ветке <code>main</code> ZIP-архив с гайдами ещё не выложен (идёт разработка). Как только появится — сразу отобразится здесь!";
+          zipContainer.innerHTML = "ZIP-архив появится здесь автоматически сразу после загрузки в ветку <code>main</code>.";
           return;
         }}
         zipContainer.innerHTML = "";
@@ -943,13 +1200,13 @@ def generate_site_bundle(
           const row = document.createElement("div");
           row.className = "zip-item";
           row.innerHTML =
-            "<div><strong>📦 " + arc.name + "</strong><div style='font-size:12px;color:#9aa8c7;'>Путь: " + arc.path + " • Размер: " + arc.size_human + "</div></div>" +
-            "<a class='btn-download' href='" + arc.download_url + "' download>⬇️ Скачать ZIP</a>";
+            "<div><strong>📦 " + arc.name + "</strong><div class='sub-note'>Путь: " + arc.path + " • Размер: " + arc.size_human + "</div></div>" +
+            "<a class='btn-primary' href='" + arc.download_url + "' download>⬇️ Скачать ZIP</a>";
           zipContainer.appendChild(row);
         }});
       }})
       .catch(() => {{
-        zipContainer.innerHTML = "Манифест <code>{manifest_json_name}</code> ещё собирается или ZIP-архив пока в разработке.";
+        zipContainer.innerHTML = "Сканер ожидает появление ZIP-архива в ветке <code>main</code>.";
       }});
   }})();
   </script>
