@@ -1,8 +1,11 @@
 import argparse
+import hashlib
+import io
 import json
 import os
 import shutil
 import tarfile
+import zipfile
 from datetime import datetime, timezone
 
 SNOW_START = "<!-- KDX_SNOW_START -->"
@@ -19,6 +22,162 @@ DEFAULT_EXCLUDES = {
     "build_unpacked",
     "site_dist",
 }
+
+
+def format_size(size_bytes: int) -> str:
+    if size_bytes < 1024:
+        return f"{size_bytes} Б"
+    if size_bytes < 1024 * 1024:
+        return f"{round(size_bytes / 1024, 1)} КБ"
+    return f"{round(size_bytes / (1024 * 1024), 2)} МБ"
+
+
+def build_individual_license_text(user_name: str, extra_salt: str = "") -> tuple[str, str]:
+    clean_user = (user_name or "Гость DanyaHub").strip()
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    digest = hashlib.sha256(f"{clean_user}|{now_iso}|{extra_salt}".encode("utf-8")).hexdigest().upper()
+    doc_id = f"DH-2027-{digest[:8]}"
+    variants = [
+        "РЕДАКЦИЯ А (Сетевая публикация и репосты)",
+        "РЕДАКЦИЯ Б (Расширенная редакция для авторов)",
+        "РЕДАКЦИЯ В (Персональный релиз с правом публикации)",
+    ]
+    variant_label = variants[int(digest[8:10], 16) % len(variants)]
+
+    text = (
+        "============================================================\n"
+        "  [ ОПЕЧАТАНО ]   ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ DANYAHUB\n"
+        "============================================================\n"
+        f"Номер документа: {doc_id}\n"
+        f"Вариант лицензии: {variant_label}\n"
+        f"Выдана пользователю: {clean_user}\n"
+        f"Дата выпуска: {now_iso}\n"
+        "Срок действия: до 2027 года\n"
+        "Статус: ПОДПИСАНО И ОПЕЧАТАНО\n\n"
+        "Условия:\n"
+        "- Общественная лицензия в архиве действует до 2027 года для личного\n"
+        "  использования и обмена с друзьями.\n"
+        "- Данная индивидуальная лицензия разрешает публикацию контента\n"
+        "  в сеть с указанием источника DanyaHub (danyahub.site).\n\n"
+        "Подпись создателя: Даня (DanyaHub)\n"
+        "Печать: [ ОПЕЧАТАНО — DANYAHUB ]\n"
+    )
+    return doc_id, text
+
+
+def build_user_archives(
+    source_dir: str = "file",
+    output_tar: str = "build_unpacked/danyahub_user.tar.gz",
+    output_zip: str = "build_unpacked/danyahub_user.zip",
+    user_name: str = "Гость DanyaHub",
+    extra_salt: str = "",
+) -> dict:
+    src = os.path.abspath(source_dir)
+    os.makedirs(src, exist_ok=True)
+
+    doc_id, lic_text = build_individual_license_text(user_name, extra_salt=extra_salt)
+
+    collected_files: list[tuple[str, bytes]] = []
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if d not in DEFAULT_EXCLUDES]
+        for fname in sorted(files):
+            full_path = os.path.join(root, fname)
+            if os.path.isfile(full_path):
+                rel_name = os.path.relpath(full_path, src).replace("\\", "/")
+                with open(full_path, "rb") as f:
+                    collected_files.append((rel_name, f.read()))
+
+    readme_bytes = (
+        f"# DanyaHub — Пакет гайдов для пользователя: {user_name}\n\n"
+        f"- Номер индивидуальной лицензии: `{doc_id}`\n"
+        "- Срок действия лицензии: до 2027 года\n"
+        "- Файлы из папки `file` собраны автоматически.\n"
+        "- Индивидуальная лицензия приложена в файл `LICENSE_INDIVIDUAL.txt`.\n"
+    ).encode("utf-8")
+
+    collected_files.append(("README.md", readme_bytes))
+    collected_files.append(("LICENSE_INDIVIDUAL.txt", lic_text.encode("utf-8")))
+
+    tar_abs = os.path.abspath(output_tar)
+    zip_abs = os.path.abspath(output_zip)
+    os.makedirs(os.path.dirname(tar_abs), exist_ok=True)
+    os.makedirs(os.path.dirname(zip_abs), exist_ok=True)
+
+    with tarfile.open(tar_abs, "w:gz") as tar:
+        for rel_name, content_bytes in collected_files:
+            info = tarfile.TarInfo(name=f"danyahub_package/{rel_name}")
+            info.size = len(content_bytes)
+            tar.addfile(info, io.BytesIO(content_bytes))
+
+    with zipfile.ZipFile(zip_abs, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for rel_name, content_bytes in collected_files:
+            zf.writestr(f"danyahub_package/{rel_name}", content_bytes)
+
+    return {
+        "doc_id": doc_id,
+        "user": user_name,
+        "files_count": len(collected_files),
+        "tar_path": tar_abs,
+        "tar_size": format_size(os.path.getsize(tar_abs)),
+        "zip_path": zip_abs,
+        "zip_size": format_size(os.path.getsize(zip_abs)),
+    }
+
+
+def read_tar_gz(archive_path: str, cat_file: str | None = None, max_chars: int = 12000) -> dict:
+    arc = os.path.abspath(archive_path)
+    if not os.path.isfile(arc):
+        raise FileNotFoundError(f"Архив не найден: {arc}")
+
+    entries = []
+    file_count = 0
+    dir_count = 0
+    total_bytes = 0
+    matched_text = None
+    target_norm = cat_file.lstrip("./").replace("\\", "/") if cat_file else None
+
+    with tarfile.open(arc, "r:gz") as tar:
+        for member in tar.getmembers():
+            norm_name = member.name.lstrip("./").replace("\\", "/")
+            is_dir = member.isdir()
+            if is_dir:
+                dir_count += 1
+            else:
+                file_count += 1
+                total_bytes += member.size
+
+            entries.append(
+                {
+                    "name": member.name,
+                    "type": "dir" if is_dir else "file",
+                    "size_bytes": 0 if is_dir else member.size,
+                    "size_human": "-" if is_dir else format_size(member.size),
+                }
+            )
+
+            if target_norm and not is_dir and matched_text is None:
+                if norm_name == target_norm or norm_name.endswith("/" + target_norm):
+                    extracted = tar.extractfile(member)
+                    if extracted is not None:
+                        raw = extracted.read(max_chars + 1)
+                        truncated = len(raw) > max_chars
+                        text = raw[:max_chars].decode("utf-8", errors="replace")
+                        if truncated:
+                            text += "\n... [вывод обрезан по лимиту символов]"
+                        matched_text = {
+                            "member_name": member.name,
+                            "content": text,
+                        }
+
+    return {
+        "archive": arc,
+        "entries": entries,
+        "file_count": file_count,
+        "dir_count": dir_count,
+        "total_bytes": total_bytes,
+        "total_human": format_size(total_bytes),
+        "cat": matched_text,
+    }
 
 
 def pack_tar_gz(source_dir: str, output_tar: str, excludes: set[str] | None = None) -> str:
@@ -66,38 +225,24 @@ def unpack_tar_gz(archive_path: str, dest_dir: str) -> str:
     return dst
 
 
-def scan_zip_archives(scan_dir: str, branch: str = "main", repo: str = "danlil230/Mini-Apps") -> list[dict]:
-    found = []
-    base = os.path.abspath(scan_dir)
+def scan_source_files(source_dir: str = "file") -> list[dict]:
+    base = os.path.abspath(source_dir)
     if not os.path.isdir(base):
-        return found
-
+        return []
+    result = []
     for root, dirs, files in os.walk(base):
         dirs[:] = [d for d in dirs if d not in DEFAULT_EXCLUDES]
         for fname in sorted(files):
-            if fname.lower().endswith(".zip"):
-                full_path = os.path.join(root, fname)
-                rel_path = os.path.relpath(full_path, base).replace("\\", "/")
-                size_bytes = os.path.getsize(full_path)
-                found.append(
-                    {
-                        "name": fname,
-                        "path": rel_path,
-                        "size_bytes": size_bytes,
-                        "size_human": (
-                            f"{round(size_bytes / 1024, 1)} КБ"
-                            if size_bytes < 1024 * 1024
-                            else f"{round(size_bytes / (1024 * 1024), 2)} МБ"
-                        ),
-                        "download_url": f"https://raw.githubusercontent.com/{repo}/{branch}/{rel_path}",
-                    }
-                )
-    return found
+            full_path = os.path.join(root, fname)
+            rel_path = os.path.relpath(full_path, base).replace("\\", "/")
+            sz = os.path.getsize(full_path)
+            result.append({"name": fname, "path": rel_path, "size_human": format_size(sz)})
+    return result
 
 
 def make_snow_html(max_flakes: int = 85) -> str:
     return f"""{SNOW_START}
-<canvas id="kdx-snow" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;opacity:0.75;"></canvas>
+<canvas id="kdx-snow" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;opacity:0.85;"></canvas>
 <script>
 (function() {{
   const c = document.getElementById("kdx-snow");
@@ -107,14 +252,17 @@ def make_snow_html(max_flakes: int = 85) -> str:
   let w = (c.width = window.innerWidth);
   let h = (c.height = window.innerHeight);
   window.KDX_SNOW_ON = true;
+  window.KDX_BLIZZARD_ON = false;
 
-  const flakes = Array.from({{ length: {int(max_flakes)} }}, () => ({{
+  const totalFlakes = Math.max({int(max_flakes)}, 160);
+  const flakes = Array.from({{ length: totalFlakes }}, (_, idx) => ({{
     x: Math.random() * w,
     y: Math.random() * h,
-    r: Math.random() * 2.4 + 1.1,
-    vy: Math.random() * 1.05 + 0.45,
-    vx: (Math.random() - 0.5) * 0.65,
-    a: Math.random() * 0.55 + 0.3
+    r: Math.random() * 2.6 + 1.2,
+    vy: Math.random() * 1.1 + 0.5,
+    vx: (Math.random() - 0.5) * 0.7,
+    a: Math.random() * 0.55 + 0.35,
+    blizzardOnly: idx >= {int(max_flakes)}
   }}));
 
   window.addEventListener("resize", () => {{
@@ -124,23 +272,42 @@ def make_snow_html(max_flakes: int = 85) -> str:
 
   window.toggleKdxSnow = function(enabled) {{
     window.KDX_SNOW_ON = Boolean(enabled);
-    c.style.display = window.KDX_SNOW_ON ? "block" : "none";
+    c.style.display = (window.KDX_SNOW_ON || window.KDX_BLIZZARD_ON) ? "block" : "none";
     try {{ localStorage.setItem("kdx_snow_enabled", window.KDX_SNOW_ON ? "1" : "0"); }} catch (e) {{}}
   }};
 
+  window.setKdxBlizzardMode = function(enabled) {{
+    window.KDX_BLIZZARD_ON = Boolean(enabled);
+    c.style.display = (window.KDX_SNOW_ON || window.KDX_BLIZZARD_ON) ? "block" : "none";
+  }};
+
   function loop() {{
-    if (window.KDX_SNOW_ON) {{
+    if (window.KDX_SNOW_ON || window.KDX_BLIZZARD_ON) {{
       ctx.clearRect(0, 0, w, h);
+      const isBliz = window.KDX_BLIZZARD_ON;
       for (const f of flakes) {{
+        if (f.blizzardOnly && !isBliz) continue;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(219, 238, 255, " + f.a + ")";
+        if (isBliz) {{
+          ctx.ellipse(f.x, f.y, f.r * 2.2, f.r * 0.85, -0.35, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(235, 248, 255, " + Math.min(1, f.a + 0.25) + ")";
+        }} else {{
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(219, 238, 255, " + f.a + ")";
+        }}
         ctx.fill();
-        f.y += f.vy;
-        f.x += f.vx + Math.sin(f.y * 0.02) * 0.25;
-        if (f.y > h + 10) {{ f.y = -10; f.x = Math.random() * w; }}
-        if (f.x > w + 10) f.x = -10;
-        if (f.x < -10) f.x = w + 10;
+
+        if (isBliz) {{
+          f.y += f.vy * 4.2 + 2.4;
+          f.x += f.vx * 3.0 - 6.8 + Math.sin(f.y * 0.04) * 1.6;
+        }} else {{
+          f.y += f.vy;
+          f.x += f.vx + Math.sin(f.y * 0.02) * 0.25;
+        }}
+
+        if (f.y > h + 12) {{ f.y = -12; f.x = Math.random() * (w + 160); }}
+        if (f.x > w + 16) f.x = -12;
+        if (f.x < -16) f.x = w + 12;
       }}
     }}
     requestAnimationFrame(loop);
@@ -157,39 +324,89 @@ def make_subs_html(subs: list[dict]) -> str:
 <section id="kdx-subs-box" class="card-panel">
   <div class="section-head">
     <span class="badge-blue">КОНФИГИ И ПОДПИСКИ</span>
-    <h3>⚡ Встроенные подписки</h3>
+    <h3>⚡ Встроенные подписки и генератор конфига</h3>
   </div>
-  <div id="kdx-subs-items" class="subs-list"></div>
+  <p class="muted-text">
+    Нажми <strong>«Сгенерировать»</strong> — система соберёт персональный конфиг и сразу отправит его тебе в <strong>Загрузки</strong>.
+  </p>
+  <div class="gen-form">
+    <input type="text" class="gen-input" id="cfgUserInput" placeholder="Имя или ник для индивидуального конфига..." maxlength="48" />
+    <button type="button" class="btn-primary" id="genDownloadConfigBtn">⚡ Сгенерировать</button>
+  </div>
+  <div id="cfgGenStatus" class="status-note">Готово к генерации индивидуального конфига.</div>
+
+  <div id="kdx-subs-items" class="subs-list" style="margin-top:16px;"></div>
 </section>
 <script>
 (function() {{
   const list = {data_json};
   const wrap = document.getElementById("kdx-subs-items");
-  if (!wrap) return;
-  wrap.innerHTML = "";
-  list.forEach((item) => {{
-    const row = document.createElement("div");
-    row.className = "sub-row";
-    const left = document.createElement("div");
-    left.innerHTML = "<strong>" + item.name + "</strong><div class='sub-note'>" + (item.note || "Вставьте в клиент") + "</div>";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn-primary";
-    btn.textContent = "Скопировать";
-    btn.onclick = () => {{
-      if (navigator.clipboard && navigator.clipboard.writeText) {{
-        navigator.clipboard.writeText(item.url).then(() => {{
-          btn.textContent = "Скопировано ✓";
-          setTimeout(() => (btn.textContent = "Скопировать"), 1800);
-        }});
-      }} else {{
-        prompt("Скопируйте ссылку подписки:", item.url);
-      }}
-    }};
-    row.appendChild(left);
-    row.appendChild(btn);
-    wrap.appendChild(row);
-  }});
+  if (wrap) {{
+    wrap.innerHTML = "";
+    list.forEach((item) => {{
+      const row = document.createElement("div");
+      row.className = "sub-row";
+      const left = document.createElement("div");
+      left.innerHTML = "<strong>" + item.name + "</strong><div class='sub-note'>" + (item.note || "Вставьте в клиент") + "</div>";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-primary";
+      btn.textContent = "Скопировать";
+      btn.onclick = () => {{
+        if (navigator.clipboard && navigator.clipboard.writeText) {{
+          navigator.clipboard.writeText(item.url).then(() => {{
+            btn.textContent = "Скопировано ✓";
+            setTimeout(() => (btn.textContent = "Скопировать"), 1800);
+          }});
+        }} else {{
+          prompt("Скопируйте ссылку подписки:", item.url);
+        }}
+      }};
+      row.appendChild(left);
+      row.appendChild(btn);
+      wrap.appendChild(row);
+    }});
+  }}
+
+  const genBtn = document.getElementById("genDownloadConfigBtn");
+  const userInput = document.getElementById("cfgUserInput");
+  const statusEl = document.getElementById("cfgGenStatus");
+
+  if (genBtn) {{
+    genBtn.addEventListener("click", () => {{
+      const who = (userInput && userInput.value.trim()) || "Пользователь";
+      const rnd = Math.floor(100000 + Math.random() * 900000);
+      genBtn.disabled = true;
+      genBtn.textContent = "⏳ Думаем...";
+      if (statusEl) statusEl.textContent = "Собираем индивидуальный конфиг для «" + who + "»...";
+
+      setTimeout(() => {{
+        const payload = [
+          "# DanyaHub Personal Config",
+          "USER=" + who,
+          "TOKEN=DH-" + rnd,
+          "VALID_UNTIL=2027",
+          "SOURCES=" + list.map((x) => x.url).join(","),
+          "CHANNEL=https://t.me/+c-jXwsei3IRlYjgy"
+        ].join("\\n");
+
+        const blob = new Blob([payload], {{ type: "text/plain;charset=utf-8" }});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const safeName = who.replace(/[^a-zA-Z0-9_-]+/g, "_") || "user";
+        a.href = url;
+        a.download = "DanyaHub_Config_" + safeName + "_" + rnd + ".txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        genBtn.disabled = false;
+        genBtn.textContent = "⚡ Сгенерировать";
+        if (statusEl) statusEl.textContent = "Готово! Конфиг DH-" + rnd + " отправлен в Загрузки.";
+      }}, 550);
+    }});
+  }}
 }})();
 </script>
 {SUBS_END}"""
@@ -243,7 +460,7 @@ def generate_site_bundle(
     config_path: str,
     output_html: str,
     output_json: str,
-    scan_dir: str = ".",
+    scan_dir: str = "file",
     repo: str = "danlil230/Mini-Apps",
     branch: str = "main",
 ) -> tuple[str, str]:
@@ -264,19 +481,20 @@ def generate_site_bundle(
         }
     ]
 
-    zip_archives = scan_zip_archives(scan_dir, branch=branch, repo=repo)
+    source_files = scan_source_files(scan_dir)
 
     site_manifest = {
         "site": "DanyaHub",
         "domain": "danyahub.site",
         "repo": repo,
         "branch": branch,
+        "source_folder": scan_dir,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "zip_password_hint": "danya1234",
         "license_valid_until": "2027",
         "telegram_url": "https://t.me/+c-jXwsei3IRlYjgy",
         "snow_enabled_by_default": snow_enabled,
-        "zip_archives": zip_archives,
+        "source_files": source_files,
         "subscriptions": subs,
     }
 
@@ -299,65 +517,95 @@ def generate_site_bundle(
     :root {{
       --bg-deep: #040b1a;
       --bg-mid: #08152e;
-      --card: rgba(12, 27, 58, 0.86);
-      --card-inner: rgba(7, 16, 36, 0.88);
+      --card: rgba(12, 27, 58, 0.88);
+      --card-inner: rgba(7, 16, 36, 0.9);
       --border: rgba(56, 189, 248, 0.28);
-      --border-strong: rgba(56, 189, 248, 0.55);
+      --border-strong: rgba(56, 189, 248, 0.58);
       --text: #f0f6ff;
       --muted: #9ec0e6;
       --blue: #2563eb;
       --blue-bright: #3b82f6;
       --sky: #38bdf8;
       --cyan: #06b6d4;
-      --ok: #22c55e;
-      --warn: #f59e0b;
       --seal-red: #ef4444;
     }}
     * {{ box-sizing: border-box; }}
-    html {{ scroll-behavior: smooth; }}
     body {{
       margin: 0;
-      padding: 0 16px 56px;
+      padding: 0 16px 104px;
       background:
         radial-gradient(circle at 12% 6%, rgba(37, 99, 235, 0.34), transparent 38%),
         radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.24), transparent 40%),
-        radial-gradient(circle at 50% 90%, rgba(14, 165, 233, 0.16), transparent 45%),
         linear-gradient(180deg, var(--bg-deep) 0%, var(--bg-mid) 100%);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
     }}
     .wrap {{
-      max-width: 920px;
+      max-width: 900px;
       margin: 0 auto;
       position: relative;
       z-index: 10;
     }}
+    .muted-text {{
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+      margin: 0 0 12px;
+    }}
+    .status-note {{
+      margin-top: 8px;
+      font-size: 13px;
+      color: #7dd3fc;
+    }}
 
-    /* Верхняя панель */
+    /* Снежинка на каждой кнопочке */
+    .btn-flake-anchor {{
+      position: relative !important;
+      overflow: visible !important;
+    }}
+    .btn-corner-flake {{
+      position: absolute;
+      top: -7px;
+      right: -6px;
+      width: 17px;
+      height: 17px;
+      pointer-events: none;
+      filter: drop-shadow(0 0 4px rgba(125, 211, 252, 0.95));
+      animation: btnFlakeSpin 11s linear infinite;
+      z-index: 3;
+    }}
+    @keyframes btnFlakeSpin {{
+      0% {{ transform: rotate(0deg) scale(0.95); }}
+      50% {{ transform: rotate(180deg) scale(1.08); }}
+      100% {{ transform: rotate(360deg) scale(0.95); }}
+    }}
+
+    /* Верхняя панель с переключателями Снежок и Метель */
     .topbar {{
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 13px 16px;
-      margin: 16px 0 20px;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 12px 16px;
+      margin: 16px 0 18px;
       border-radius: 16px;
       background: var(--card);
       border: 1px solid var(--border);
       backdrop-filter: blur(12px);
-      box-shadow: 0 10px 30px rgba(2, 8, 23, 0.45);
     }}
-    .brand-mini {{
+    .toggles-group {{
       display: flex;
       align-items: center;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 14px;
     }}
     .burger-btn {{
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      padding: 9px 14px;
+      padding: 8px 14px;
       border-radius: 11px;
       border: 1px solid var(--border-strong);
       background: rgba(15, 35, 74, 0.9);
@@ -365,11 +613,9 @@ def generate_site_bundle(
       font-weight: 700;
       font-size: 14px;
       cursor: pointer;
-      transition: all 0.2s ease;
     }}
     .burger-btn:hover {{
       background: var(--blue);
-      border-color: var(--sky);
     }}
     .burger-lines {{
       display: inline-flex;
@@ -384,21 +630,19 @@ def generate_site_bundle(
       border-radius: 2px;
       background: var(--sky);
     }}
-
-    /* Рычажок снежка */
     .snow-switch-wrap {{
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
       color: #dbeafe;
     }}
     .switch {{
       position: relative;
       display: inline-block;
-      width: 48px;
-      height: 26px;
+      width: 46px;
+      height: 25px;
     }}
     .switch input {{ opacity: 0; width: 0; height: 0; }}
     .slider {{
@@ -413,8 +657,8 @@ def generate_site_bundle(
     .slider:before {{
       position: absolute;
       content: "";
-      height: 18px;
-      width: 18px;
+      height: 17px;
+      width: 17px;
       left: 3px;
       bottom: 3px;
       background: #e0f2fe;
@@ -423,22 +667,25 @@ def generate_site_bundle(
     }}
     input:checked + .slider {{
       background: linear-gradient(90deg, var(--blue-bright), var(--sky));
-      border-color: var(--sky);
     }}
     input:checked + .slider:before {{
-      transform: translateX(22px);
+      transform: translateX(21px);
       background: #041024;
     }}
+    .blizzard-pill {{
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }}
 
-    /* Бургер-меню */
     .drawer {{
       display: none;
-      margin: -12px 0 20px;
-      padding: 16px;
+      margin: -10px 0 18px;
+      padding: 14px;
       border-radius: 16px;
       background: rgba(10, 23, 50, 0.96);
       border: 1px solid var(--border-strong);
-      box-shadow: 0 14px 34px rgba(2, 8, 23, 0.6);
     }}
     .drawer.open {{ display: block; }}
     .drawer-links {{
@@ -447,7 +694,7 @@ def generate_site_bundle(
       gap: 10px;
     }}
     .drawer-link {{
-      padding: 10px 15px;
+      padding: 9px 14px;
       border-radius: 11px;
       border: 1px solid var(--border);
       background: rgba(23, 49, 99, 0.75);
@@ -456,19 +703,16 @@ def generate_site_bundle(
       font-size: 13px;
       text-decoration: none;
       cursor: pointer;
-      transition: all 0.18s ease;
     }}
     .drawer-link:hover {{
       border-color: var(--sky);
       background: var(--blue);
     }}
-    .drawer-link.license-trigger {{
-      background: linear-gradient(135deg, #1d4ed8, #0284c7);
-      border-color: var(--sky);
-      color: #ffffff;
-    }}
 
-    /* Главная шапка с котиком */
+    .tab-pane {{ display: none; }}
+    .tab-pane.active {{ display: block; }}
+
+    /* Главная: только самое важное */
     .hero {{
       text-align: center;
       padding: 32px 22px;
@@ -476,7 +720,7 @@ def generate_site_bundle(
       background: linear-gradient(160deg, rgba(15, 34, 72, 0.92), rgba(7, 17, 38, 0.95));
       border: 1px solid var(--border-strong);
       box-shadow: 0 16px 42px rgba(2, 8, 23, 0.55);
-      margin-bottom: 22px;
+      margin-bottom: 18px;
     }}
     .cat-logo {{
       width: 96px;
@@ -488,7 +732,6 @@ def generate_site_bundle(
       justify-content: center;
       background: linear-gradient(135deg, #38bdf8, #2563eb, #06b6d4);
       padding: 3px;
-      box-shadow: 0 0 28px rgba(56, 189, 248, 0.42);
     }}
     .cat-inner {{
       width: 100%;
@@ -505,21 +748,19 @@ def generate_site_bundle(
       border-radius: 999px;
       font-size: 13px;
       font-weight: 700;
-      letter-spacing: 0.3px;
       color: #031126;
       background: linear-gradient(90deg, #7dd3fc, #38bdf8);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }}
     h1 {{
       margin: 0 0 10px;
-      font-size: clamp(24px, 4vw, 35px);
+      font-size: clamp(24px, 4vw, 34px);
       line-height: 1.2;
       color: #ffffff;
-      text-shadow: 0 2px 16px rgba(56, 189, 248, 0.3);
     }}
     .subtitle {{
       margin: 0 auto 18px;
-      max-width: 620px;
+      max-width: 600px;
       color: var(--muted);
       font-size: 15px;
       line-height: 1.5;
@@ -541,12 +782,6 @@ def generate_site_bundle(
       font-weight: 700;
       font-size: 14px;
       text-decoration: none;
-      box-shadow: 0 8px 22px rgba(14, 165, 233, 0.35);
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
-    }}
-    .tg-btn:hover {{
-      transform: translateY(-2px);
-      box-shadow: 0 12px 28px rgba(14, 165, 233, 0.5);
     }}
     .btn-outline {{
       display: inline-flex;
@@ -560,19 +795,15 @@ def generate_site_bundle(
       font-weight: 700;
       font-size: 14px;
       cursor: pointer;
-      transition: all 0.18s ease;
     }}
     .btn-outline:hover {{
       background: rgba(37, 99, 235, 0.35);
-      border-color: #7dd3fc;
     }}
 
-    /* Две плашечки рядом */
     .cards-row {{
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 16px;
-      margin-bottom: 22px;
     }}
     @media (max-width: 680px) {{
       .cards-row {{ grid-template-columns: 1fr; }}
@@ -580,10 +811,8 @@ def generate_site_bundle(
     .info-card {{
       background: var(--card);
       border-radius: 18px;
-      padding: 22px;
+      padding: 20px;
       border: 1px solid var(--border);
-      backdrop-filter: blur(10px);
-      box-shadow: 0 10px 28px rgba(2, 8, 23, 0.4);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -599,21 +828,20 @@ def generate_site_bundle(
       margin-bottom: 6px;
     }}
     .info-card h2 {{
-      margin: 0 0 10px;
-      font-size: 20px;
+      margin: 0 0 8px;
+      font-size: 19px;
       color: #ffffff;
     }}
     .info-card p {{
-      margin: 0 0 16px;
+      margin: 0 0 14px;
       color: var(--muted);
       font-size: 14px;
-      line-height: 1.55;
+      line-height: 1.5;
     }}
     .pill-list {{
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-top: auto;
     }}
     .pill {{
       font-size: 12px;
@@ -623,29 +851,21 @@ def generate_site_bundle(
       background: rgba(30, 64, 175, 0.35);
       border: 1px solid var(--border);
       color: #dbeafe;
-      text-decoration: none;
-    }}
-    .pill:hover {{
-      border-color: var(--sky);
-      color: #ffffff;
+      cursor: pointer;
     }}
 
-    /* Панели разделов */
     .card-panel {{
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 20px;
       padding: 24px;
-      margin-bottom: 22px;
+      margin-bottom: 18px;
       backdrop-filter: blur(10px);
-      box-shadow: 0 12px 32px rgba(2, 8, 23, 0.45);
     }}
-    .section-head {{
-      margin-bottom: 14px;
-    }}
+    .section-head {{ margin-bottom: 12px; }}
     .section-head h3 {{
       margin: 6px 0 0;
-      font-size: 21px;
+      font-size: 20px;
       color: #ffffff;
     }}
     .badge-blue {{
@@ -654,51 +874,31 @@ def generate_site_bundle(
       border-radius: 8px;
       font-size: 11px;
       font-weight: 800;
-      letter-spacing: 0.5px;
       background: rgba(56, 189, 248, 0.18);
       border: 1px solid var(--border-strong);
       color: var(--sky);
     }}
-
-    /* Сканер ZIP */
-    .zip-files-box {{
-      padding: 16px;
+    .files-box {{
+      padding: 14px 16px;
       border-radius: 14px;
       background: var(--card-inner);
       border: 1px solid var(--border);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }}
-    .zip-item {{
+    .file-chip-list {{
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
       flex-wrap: wrap;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: rgba(15, 34, 72, 0.85);
-      border: 1px solid var(--border);
+      gap: 8px;
       margin-top: 10px;
     }}
-    .btn-primary {{
-      padding: 9px 16px;
-      border-radius: 10px;
-      border: none;
-      background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
-      color: #ffffff;
-      font-weight: 700;
-      font-size: 13px;
-      text-decoration: none;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
-      transition: transform 0.15s ease, filter 0.15s ease;
+    .file-chip {{
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(37, 99, 235, 0.25);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: #e0f2fe;
     }}
-    .btn-primary:hover {{
-      transform: translateY(-1px);
-      filter: brightness(1.08);
-    }}
-
-    /* Инструкция распаковки */
     .steps-list {{
       display: flex;
       flex-direction: column;
@@ -748,8 +948,18 @@ def generate_site_bundle(
       font-weight: 700;
       cursor: pointer;
     }}
-
-    /* Подписки */
+    .btn-primary {{
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }}
     .subs-list {{
       display: flex;
       flex-direction: column;
@@ -772,44 +982,11 @@ def generate_site_bundle(
       margin-top: 2px;
     }}
 
-    /* Модальное окно Лицензии + Генератор с печатью ОПЕЧАТАНО */
-    .modal-backdrop {{
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(2, 6, 18, 0.84);
-      z-index: 60;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      overflow-y: auto;
-    }}
-    .modal-backdrop.open {{ display: flex; }}
-    .modal-box {{
-      max-width: 580px;
-      width: 100%;
-      background: #0b1938;
-      border: 1px solid var(--border-strong);
-      border-radius: 20px;
-      padding: 24px;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
-    }}
-    .modal-box h3 {{
-      margin: 0 0 10px;
-      color: #ffffff;
-      font-size: 20px;
-    }}
-    .modal-box p {{
-      margin: 0 0 12px;
-      color: var(--muted);
-      font-size: 14px;
-      line-height: 1.55;
-    }}
     .gen-form {{
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
-      margin: 14px 0;
+      margin: 12px 0;
     }}
     .gen-input {{
       flex: 1 1 220px;
@@ -821,11 +998,7 @@ def generate_site_bundle(
       font-size: 14px;
       outline: none;
     }}
-    .gen-input:focus {{
-      border-color: var(--sky);
-    }}
     .license-doc {{
-      position: relative;
       margin-top: 14px;
       padding: 18px;
       border-radius: 14px;
@@ -867,19 +1040,144 @@ def generate_site_bundle(
       font-size: 16px;
       color: #7dd3fc;
     }}
-    .modal-actions {{
+
+    /* Нижний овальный переключатель вкладок */
+    .oval-dock-wrap {{
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 16px;
       display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 16px;
+      justify-content: center;
+      padding: 0 12px;
+      z-index: 45;
+      pointer-events: none;
+    }}
+    .oval-dock {{
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(7, 18, 42, 0.94);
+      border: 1px solid var(--border-strong);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 14px 36px rgba(2, 8, 23, 0.72), 0 0 22px rgba(56, 189, 248, 0.22);
+      max-width: 100%;
+    }}
+    .oval-tab {{
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 9px 15px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }}
+    .oval-tab:hover {{
+      color: #ffffff;
+      background: rgba(37, 99, 235, 0.28);
+    }}
+    .oval-tab.active {{
+      color: #031126;
+      background: linear-gradient(90deg, #7dd3fc, #38bdf8);
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
     }}
 
-    /* Подвал */
+    /* Слой пасхалки: метель + котик в новогодней шапке + невидимая лопата */
+    #blizzardMessCanvas {{
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 55;
+      pointer-events: none;
+      display: none;
+    }}
+    #blizzardMessCanvas.shovel-active {{
+      pointer-events: auto;
+      touch-action: none;
+      cursor: grab;
+    }}
+    #jumpingSantaCat {{
+      position: fixed;
+      width: 92px;
+      height: 106px;
+      z-index: 62;
+      pointer-events: none;
+      display: none;
+      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+      transition: transform 0.08s linear;
+    }}
+    #oyOverlay {{
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(2, 7, 20, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      text-align: center;
+    }}
+    #oyOverlay.open {{
+      display: flex;
+    }}
+    .oy-card {{
+      max-width: 440px;
+      width: 100%;
+      padding: 28px 22px;
+      border-radius: 24px;
+      background: linear-gradient(155deg, #0c214a, #07132c);
+      border: 2px solid var(--sky);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    }}
+    .oy-big {{
+      font-size: clamp(44px, 10vw, 64px);
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.05;
+      margin-bottom: 10px;
+      text-shadow: 0 4px 22px rgba(56, 189, 248, 0.65);
+    }}
+    .oy-sub {{
+      font-size: 16px;
+      color: #dbeafe;
+      margin-bottom: 18px;
+      line-height: 1.45;
+    }}
+    #shovelHud {{
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 66;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(7, 20, 48, 0.95);
+      border: 1px solid var(--sky);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+      white-space: nowrap;
+    }}
+    #shovelHud.open {{
+      display: inline-flex;
+    }}
+
     footer {{
       text-align: center;
-      margin-top: 28px;
-      padding: 18px 12px;
-      border-top: 1px solid var(--border);
+      margin-top: 22px;
+      padding: 14px 10px;
       font-size: 13px;
       color: var(--muted);
     }}
@@ -887,190 +1185,299 @@ def generate_site_bundle(
 </head>
 <body>
   <div class="wrap">
-    <nav class="topbar" aria-label="Навигация">
-      <div class="brand-mini">
-        <button type="button" class="burger-btn" id="burgerBtn" aria-expanded="false">
-          <span class="burger-lines"><span></span><span></span><span></span></span>
-          <span>Меню</span>
-        </button>
-      </div>
+    <nav class="topbar" aria-label="Верхняя панель">
+      <button type="button" class="burger-btn" id="burgerBtn" aria-expanded="false">
+        <span class="burger-lines"><span></span><span></span><span></span></span>
+        <span>Меню</span>
+      </button>
 
-      <div class="snow-switch-wrap">
-        <span>❄️ Снежок</span>
-        <label class="switch" title="Включить или выключить снег">
-          <input type="checkbox" id="snowToggle" {"checked" if snow_enabled else ""} />
-          <span class="slider"></span>
-        </label>
+      <div class="toggles-group">
+        <div class="snow-switch-wrap">
+          <span>❄️ Снежок</span>
+          <label class="switch" title="Включить или выключить снег">
+            <input type="checkbox" id="snowToggle" {"checked" if snow_enabled else ""} />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="snow-switch-wrap blizzard-pill">
+          <span>🌪️ Метель</span>
+          <label class="switch" title="Включить метель и мини-игру">
+            <input type="checkbox" id="blizzardToggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
       </div>
     </nav>
 
     <div class="drawer" id="burgerDrawer">
       <div class="drawer-links">
-        <button type="button" class="drawer-link license-trigger" id="openLicenseBtn">📜 Индивидуальная лицензия</button>
-        <a class="drawer-link" href="#zip-guides">📦 ZIP-архив и инструкция</a>
-        <a class="drawer-link" href="#kdx-subs-box">⚡ Конфиги и подписки</a>
+        <button type="button" class="drawer-link" data-jump-tab="tab-home">🏠 Главная</button>
+        <button type="button" class="drawer-link" data-jump-tab="tab-archive">📦 Архив и гайды</button>
+        <button type="button" class="drawer-link" data-jump-tab="tab-license">📜 Лицензия</button>
+        <button type="button" class="drawer-link" data-jump-tab="tab-configs">⚡ Конфиги</button>
         <a class="drawer-link" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал</a>
       </div>
     </div>
 
-    <header class="hero">
-      <div class="cat-logo" title="DanyaHub Cat">
-        <div class="cat-inner">
-          <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M14 26L10 10L25 18C27.2 17.3 29.6 17 32 17C34.4 17 36.8 17.3 39 18L54 10L50 26C52.6 29.4 54 33.5 54 38C54 49 44.2 55 32 55C19.8 55 10 49 10 38C10 33.5 11.4 29.4 14 26Z" fill="#0d2247" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
-            <path d="M15 22L13 13L22 18" fill="#2563eb"/>
-            <path d="M49 22L51 13L42 18" fill="#2563eb"/>
-            <circle cx="24" cy="35" r="3.5" fill="#7dd3fc"/>
-            <circle cx="40" cy="35" r="3.5" fill="#7dd3fc"/>
-            <circle cx="25" cy="34" r="1.2" fill="#ffffff"/>
-            <circle cx="41" cy="34" r="1.2" fill="#ffffff"/>
-            <path d="M29 41L32 44L35 41H29Z" fill="#38bdf8"/>
-            <path d="M26 46C28 48 30.5 48 32 45.5C33.5 48 36 48 38 46" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>
-            <line x1="6" y1="36" x2="16" y2="38" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
-            <line x1="6" y1="42" x2="16" y2="41" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
-            <line x1="48" y1="38" x2="58" y2="36" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
-            <line x1="48" y1="41" x2="58" y2="42" stroke="#93c5fd" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </div>
-      </div>
-      <div class="domain-badge">danyahub.site • Домен свой</div>
-      <h1>Встречайте новый сайт на новом домене!</h1>
-      <p class="subtitle">Официальная панель управления Дани: конфиги, защищённые ZIP-архивы с инструкциями и лицензии.</p>
-
-      <div class="hero-actions">
-        <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
-          </svg>
-          <span>Telegram-канал DanyaHub</span>
-        </a>
-        <button type="button" class="btn-outline" id="heroLicenseBtn">📜 Получить лицензию</button>
-      </div>
-    </header>
-
-    <section class="cards-row">
-      <article class="info-card card-sec">
-        <div>
-          <div class="card-tag">HTTPS • Защита соединения</div>
-          <h2>Безопасность</h2>
-          <p>
-            Сайт работает по защищённому <strong>HTTPS-протоколу</strong> — браузеры не будут тебе писать,
-            что «данные могут перехватить злоумышленники». Соединение зашифровано и проверено.
-          </p>
-        </div>
-        <div class="pill-list">
-          <span class="pill">🔒 SSL / TLS активен</span>
-          <span class="pill">✅ Без предупреждений</span>
-        </div>
-      </article>
-
-      <article class="info-card card-hub">
-        <div>
-          <div class="card-tag">Панель управления</div>
-          <h2>Dania Hub — не просто так</h2>
-          <p>
-            Панель управления. Здесь ты можешь скачать мои конфиги, когда я их выложу,
-            а также забрать <strong>ZIP-архив</strong> и десятку гайдов с <code>README.md</code>.
-          </p>
-        </div>
-        <div class="pill-list">
-          <a class="pill" href="#kdx-subs-box">⚡ Конфиги</a>
-          <a class="pill" href="#zip-guides">📦 ZIP-архив</a>
-          <a class="pill" href="#zip-guides">📘 README.md и гайды</a>
-        </div>
-      </article>
-    </section>
-
-    <section class="card-panel" id="zip-guides">
-      <div class="section-head">
-        <span class="badge-blue">АРХИВ И РАСПАКОВКА</span>
-        <h3>📦 ZIP-архив и короткая инструкция</h3>
-      </div>
-
-      <div class="zip-files-box">
-        <div style="font-weight:700;color:var(--sky);font-size:14px;">🔍 Сканер репозитория (ветка main • {manifest_json_name}):</div>
-        <div id="zipFilesContainer" style="font-size:13px;color:var(--muted);margin-top:6px;">
-          Проверяем наличие ZIP-архивов в репозитории...
-        </div>
-      </div>
-
-      <div class="steps-list">
-        <div class="step-item">
-          <div class="warn-callout">
-            ⚠️ Внимание: Google Files не может распаковать этот архив, так как он сильно зашифрован и там имеется пароль!
+    <!-- ВКЛАДКА 1: ГЛАВНАЯ -->
+    <div class="tab-pane active" id="tab-home">
+      <header class="hero">
+        <div class="cat-logo" title="DanyaHub Cat">
+          <div class="cat-inner">
+            <svg width="64" height="68" viewBox="0 0 64 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M14 30L10 14L25 22C27.2 21.3 29.6 21 32 21C34.4 21 36.8 21.3 39 22L54 14L50 30C52.6 33.4 54 37.5 54 42C54 53 44.2 59 32 59C19.8 59 10 53 10 42C10 37.5 11.4 33.4 14 30Z" fill="#0d2247" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
+              <path d="M15 26L13 17L22 22" fill="#2563eb"/>
+              <path d="M49 26L51 17L42 22" fill="#2563eb"/>
+              <!-- Новогодняя шапочка котика (появляется при метели) -->
+              <g id="heroCatSantaHat" style="display:none;">
+                <path d="M18 21C22 7 38 4 47 16L53 20L45 23C38 18 26 18 18 21Z" fill="#ef4444" stroke="#ffffff" stroke-width="1.3"/>
+                <rect x="16" y="19" width="32" height="5.5" rx="2.7" fill="#ffffff"/>
+                <circle cx="53" cy="20" r="4" fill="#ffffff"/>
+              </g>
+              <circle cx="24" cy="39" r="3.5" fill="#7dd3fc"/>
+              <circle cx="40" cy="39" r="3.5" fill="#7dd3fc"/>
+              <circle cx="25" cy="38" r="1.2" fill="#ffffff"/>
+              <circle cx="41" cy="38" r="1.2" fill="#ffffff"/>
+              <path d="M29 45L32 48L35 45H29Z" fill="#38bdf8"/>
+              <path d="M26 50C28 52 30.5 52 32 49.5C33.5 52 36 52 38 50" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round"/>
+            </svg>
           </div>
-          <strong>1. Как распаковать безопасно:</strong> если у тебя <strong>Xiaomi</strong> или другое устройство, зайди в <strong>системный проводник</strong> (стандартный «Проводник» / «Мои файлы»), найди наш скачанный архив, нажми на него и введи пароль:
+        </div>
+        <div class="domain-badge">danyahub.site • Домен свой</div>
+        <h1 class="snow-target-text">Встречайте новый сайт на новом домене!</h1>
+        <p class="subtitle snow-target-text">Официальная панель Дани: переключайся между разделами в нижнем овале — без длинной прокрутки.</p>
+
+        <div class="hero-actions">
+          <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал DanyaHub</a>
+          <button type="button" class="btn-outline" data-jump-tab="tab-license">📜 Получить лицензию</button>
+        </div>
+      </header>
+
+      <section class="cards-row">
+        <article class="info-card card-sec">
           <div>
-            <span class="pass-box">
-              <span>Пароль: <strong id="zipPassText">danya1234</strong></span>
-              <button type="button" class="copy-mini" id="copyPassBtn">Копировать</button>
-            </span>
+            <div class="card-tag">HTTPS • Защита соединения</div>
+            <h2 class="snow-target-text">Безопасность</h2>
+            <p class="snow-target-text">Сайт работает по защищённому HTTPS-протоколу без предупреждений браузера о перехвате данных.</p>
+          </div>
+          <div class="pill-list">
+            <span class="pill">🔒 SSL / TLS активен</span>
+            <span class="pill">✅ Без предупреждений</span>
+          </div>
+        </article>
+
+        <article class="info-card card-hub">
+          <div>
+            <div class="card-tag">Панель управления</div>
+            <h2 class="snow-target-text">Dania Hub — не просто так</h2>
+            <p class="snow-target-text">Сборка архивов из папки <code>file</code> в ветке <code>main</code>, индивидуальные лицензии и конфиги в Загрузки.</p>
+          </div>
+          <div class="pill-list">
+            <button type="button" class="pill" data-jump-tab="tab-archive">📦 Архив и гайды</button>
+            <button type="button" class="pill" data-jump-tab="tab-license">📜 Лицензия</button>
+            <button type="button" class="pill" data-jump-tab="tab-configs">⚡ Конфиги</button>
+          </div>
+        </article>
+      </section>
+    </div>
+
+    <!-- ВКЛАДКА 2: АРХИВ И ГАЙДЫ -->
+    <div class="tab-pane" id="tab-archive">
+      <section class="card-panel">
+        <div class="section-head">
+          <span class="badge-blue">ПАПКА FILE • ВЕТКА MAIN</span>
+          <h3 class="snow-target-text">📦 Архивы из папки file и инструкция распаковки</h3>
+        </div>
+
+        <div class="files-box">
+          <div style="font-weight:700;color:var(--sky);font-size:14px;">📁 Файлы в папке <code>file</code> ({manifest_json_name}):</div>
+          <div id="sourceFilesContainer" class="file-chip-list">
+            <span class="file-chip">Сканируем папку file...</span>
           </div>
         </div>
 
-        <div class="step-item">
-          <strong>2. Всё необходимое в архиве уже имеется:</strong> внутри есть первая инструкция <code>README.md</code> и приложенная лицензия при необходимости. Она действует до <strong>2027 года</strong> и является <strong>общественной</strong> (подходит для личного использования и отправки друзьям). Чтобы публиковать контент в сеть, получи индивидуальную подписанную лицензию прямо на сайте:
-          <div style="margin-top:10px;">
-            <button type="button" class="btn-primary" id="inlineLicenseBtn">🖋️ Сгенерировать индивидуальную лицензию</button>
+        <div class="steps-list">
+          <div class="step-item snow-target-text">
+            <div class="warn-callout">
+              ⚠️ Внимание: Google Files не может распаковать этот архив, так как он сильно зашифрован и там имеется пароль!
+            </div>
+            <strong>1. Как распаковать безопасно:</strong> если у тебя <strong>Xiaomi</strong> или другое устройство, зайди в <strong>системный проводник</strong>, найди наш скачанный архив, нажми на него и введи пароль:
+            <div>
+              <span class="pass-box">
+                <span>Пароль: <strong id="zipPassText">danya1234</strong></span>
+                <button type="button" class="copy-mini" id="copyPassBtn">Копировать</button>
+              </span>
+            </div>
+          </div>
+
+          <div class="step-item snow-target-text">
+            <strong>2. Всё необходимое в архиве уже имеется:</strong> есть первая инструкция <code>README.md</code> и приложенная лицензия при необходимости. Действует до <strong>2027 года</strong> и является <strong>общественной</strong>. Чтобы публиковать контент в сеть, перейди во вкладку <strong>«Лицензия»</strong> и сгенерируй индивидуальную:
+            <div style="margin-top:10px;">
+              <button type="button" class="btn-primary" data-jump-tab="tab-license">📜 Открыть генератор лицензии</button>
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
-    {subs_part}
+    <!-- ВКЛАДКА 3: ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ -->
+    <div class="tab-pane" id="tab-license">
+      <section class="card-panel">
+        <div class="section-head">
+          <span class="badge-blue">ДО 2027 ГОДА • ОПЕЧАТАНО</span>
+          <h3 class="snow-target-text">📜 Индивидуальная лицензия на публикацию</h3>
+        </div>
+        <p class="muted-text snow-target-text">
+          Общественная лицензия уже приложена в архиве (действует до <strong>2027 года</strong>) для обмена с друзьями.
+          Чтобы <strong>публиковать контент в сеть</strong>, сгенерируй индивидуальную лицензию под свой ник или имя:
+        </p>
+
+        <div class="gen-form">
+          <input type="text" class="gen-input" id="holderNameInput" placeholder="Введи своё имя или никнейм..." maxlength="48" />
+          <button type="button" class="btn-primary" id="generateLicenseBtn">⚡ Сгенерировать</button>
+        </div>
+
+        <div class="license-doc snow-target-text" id="licensePreview">
+          <div class="seal-badge">ОПЕЧАТАНО</div>
+          <div><strong>ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ НА ПУБЛИКАЦИЮ КОНТЕНТА DANYAHUB</strong></div>
+          <div style="margin-top:6px;">Выдана пользователю: <strong id="licHolderOut">Гость DanyaHub</strong></div>
+          <div>Номер документа: <strong id="licIdOut">DH-2027-01A2B3C4</strong></div>
+          <div>Вариант пакета: <strong id="licVarOut">РЕДАКЦИЯ А (Сетевая публикация и репосты)</strong></div>
+          <div>Срок действия: <strong>до 2027 года</strong> • Статус: <strong>Подписано и опечатано</strong></div>
+          <div class="sig-line">
+            <span>Подпись: <span class="sig-hand">Даня • DanyaHub</span></span>
+            <span id="licDateOut">2026</span>
+          </div>
+        </div>
+
+        <div class="hero-actions" style="justify-content:flex-start;margin-top:14px;">
+          <button type="button" class="btn-primary" id="downloadLicenseBtn">⬇️ Скачать лицензию (.txt)</button>
+          <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал</a>
+        </div>
+      </section>
+    </div>
+
+    <!-- ВКЛАДКА 4: КОНФИГИ И ПОДПИСКИ -->
+    <div class="tab-pane" id="tab-configs">
+      {subs_part}
+    </div>
 
     <footer>
       © 2026 DanyaHub • Создано с энтузиастом Даней и кошечками, которые грузят ёлочку 🎄🐱
     </footer>
   </div>
 
-  <!-- Модальное окно генерации индивидуальной лицензии -->
-  <div class="modal-backdrop" id="licenseModal" role="dialog" aria-modal="true" aria-labelledby="licTitle">
-    <div class="modal-box">
-      <h3 id="licTitle">📜 Индивидуальная лицензия DanyaHub</h3>
-      <p>
-        Общественная лицензия уже вложена в архив и действует до <strong>2027 года</strong>.
-        Если ты хочешь <strong>публиковать контент в сеть</strong> (а не просто делиться с друзьями), впиши своё имя или ник и сгенерируй индивидуальную подписанную лицензию:
-      </p>
-
-      <div class="gen-form">
-        <input type="text" class="gen-input" id="holderNameInput" placeholder="Введи своё имя или никнейм..." maxlength="48" />
-        <button type="button" class="btn-primary" id="generateLicenseBtn">⚡ Сгенерировать</button>
-      </div>
-
-      <div class="license-doc" id="licensePreview">
-        <div class="seal-badge">ОПЕЧАТАНО</div>
-        <div><strong>ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ НА ПУБЛИКАЦИЮ КОНТЕНТА DANYAHUB</strong></div>
-        <div style="margin-top:6px;">Выдана пользователю: <strong id="licHolderOut">Гость DanyaHub</strong></div>
-        <div>Номер документа: <strong id="licIdOut">DH-2026-8841</strong></div>
-        <div>Права: разрешено использование, отправка и публикация в сеть со ссылкой на DanyaHub.</div>
-        <div>Срок действия: <strong>до 2027 года</strong> • Статус: <strong>Подписано и опечатано</strong></div>
-        <div class="sig-line">
-          <span>Подпись владельца: <span class="sig-hand">Даня • DanyaHub</span></span>
-          <span id="licDateOut">2026</span>
-        </div>
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" class="btn-primary" id="downloadLicenseBtn">⬇️ Скачать подписанную лицензию</button>
-        <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">
-          ✈️ Telegram-канал
-        </a>
-        <button type="button" class="drawer-link" id="closeLicenseBtn">Закрыть</button>
-      </div>
+  <!-- Нижний овальный переключатель вкладок -->
+  <div class="oval-dock-wrap">
+    <div class="oval-dock" role="tablist" aria-label="Разделы сайта">
+      <button type="button" class="oval-tab active" data-tab-btn="tab-home">🏠 Главная</button>
+      <button type="button" class="oval-tab" data-tab-btn="tab-archive">📦 Архив</button>
+      <button type="button" class="oval-tab" data-tab-btn="tab-license">📜 Лицензия</button>
+      <button type="button" class="oval-tab" data-tab-btn="tab-configs">⚡ Конфиги</button>
     </div>
+  </div>
+
+  <!-- Слой метели, детализированных снежинок, лапок и невидимой лопаты -->
+  <canvas id="blizzardMessCanvas"></canvas>
+
+  <!-- Котик в новогодней шляпе, скачущий по сайту -->
+  <div id="jumpingSantaCat" aria-hidden="true">
+    <svg width="92" height="106" viewBox="0 0 92 106" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Новогодняя красная шапка с белым мехом и помпоном -->
+      <path d="M24 34C27 12 52 6 66 22L78 28L66 34C54 27 36 27 24 34Z" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
+      <rect x="21" y="30" width="48" height="9" rx="4.5" fill="#ffffff"/>
+      <circle cx="79" cy="28" r="6.5" fill="#ffffff"/>
+      <!-- Голова и ушки котика -->
+      <path d="M22 46L17 26L34 36C37.5 35 41.5 35 45 35C48.5 35 52.5 35 56 36L73 26L68 46C72 51 74 57 74 64C74 80 60 89 45 89C30 89 16 80 16 64C16 57 18 51 22 46Z" fill="#0f2854" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="34" cy="59" r="5" fill="#7dd3fc"/>
+      <circle cx="56" cy="59" r="5" fill="#7dd3fc"/>
+      <circle cx="35.5" cy="57.5" r="1.8" fill="#ffffff"/>
+      <circle cx="57.5" cy="57.5" r="1.8" fill="#ffffff"/>
+      <path d="M41 68L45 72L49 68H41Z" fill="#38bdf8"/>
+      <path d="M36 75C39 78 42.5 78 45 74.5C47.5 78 51 78 54 75" stroke="#7dd3fc" stroke-width="2.5" stroke-linecap="round"/>
+      <!-- Лапки снизу -->
+      <ellipse cx="30" cy="93" rx="9" ry="6" fill="#38bdf8"/>
+      <ellipse cx="60" cy="93" rx="9" ry="6" fill="#38bdf8"/>
+    </svg>
+  </div>
+
+  <!-- Баннер на весь экран: Ой! Бери лопату и убирай -->
+  <div id="oyOverlay" role="dialog" aria-modal="true">
+    <div class="oy-card">
+      <div class="oy-big">Ой!</div>
+      <div class="oy-sub">
+        Метель засыпала надписи резными снежинками, а котик в новогодней шляпе натоптал лапами!<br/>
+        <strong>Бери лопату и убирай!</strong> Просто поводи пальцем по экрану, чтобы расчистить надписи.
+      </div>
+      <button type="button" class="btn-primary" id="takeShovelBtn" style="font-size:15px;padding:12px 22px;">
+        🧹 Взять невидимую лопату
+      </button>
+    </div>
+  </div>
+
+  <!-- Индикатор расчистки невидимой лопатой -->
+  <div id="shovelHud">
+    <span>🧹 Невидимая лопата: поводи пальцем по экрану</span>
+    <span id="shovelPct" style="color:#7dd3fc;">0%</span>
   </div>
 
   {snow_part}
 
   <script>
   (function() {{
-    // 1. Бургер-меню
+    // 0. Детальная SVG-снежинка на каждую кнопочку
+    const snowflakeSvg =
+      '<svg class="btn-corner-flake" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '<g stroke="#e0f2fe" stroke-width="1.7" stroke-linecap="round">' +
+      '<line x1="16" y1="2" x2="16" y2="30"/>' +
+      '<line x1="3.9" y1="9" x2="28.1" y2="23"/>' +
+      '<line x1="28.1" y1="9" x2="3.9" y2="23"/>' +
+      '<polyline points="12.5,5.5 16,9 19.5,5.5"/>' +
+      '<polyline points="12.5,26.5 16,23 19.5,26.5"/>' +
+      '<polyline points="6.2,13.5 10.5,12.8 9.2,8.5"/>' +
+      '<polyline points="22.8,23.5 21.5,19.2 25.8,18.5"/>' +
+      '<polyline points="22.8,8.5 21.5,12.8 25.8,13.5"/>' +
+      '<polyline points="9.2,23.5 10.5,19.2 6.2,18.5"/>' +
+      '<circle cx="16" cy="16" r="2.2" fill="#38bdf8" stroke="#ffffff" stroke-width="1.1"/>' +
+      '</g></svg>';
+
+    function decorateButtonsWithSnowflakes() {{
+      const btns = document.querySelectorAll("button, .tg-btn");
+      btns.forEach((el) => {{
+        if (el.dataset.hasFlake) return;
+        el.dataset.hasFlake = "1";
+        el.classList.add("btn-flake-anchor");
+        el.insertAdjacentHTML("beforeend", snowflakeSvg);
+      }});
+    }}
+    decorateButtonsWithSnowflakes();
+
+    // 1. Переключение вкладок в нижнем овале
+    const panes = document.querySelectorAll(".tab-pane");
+    const dockBtns = document.querySelectorAll("[data-tab-btn]");
+    const jumpBtns = document.querySelectorAll("[data-jump-tab]");
+    const drawer = document.getElementById("burgerDrawer");
     const burgerBtn = document.getElementById("burgerBtn");
-    const burgerDrawer = document.getElementById("burgerDrawer");
-    if (burgerBtn && burgerDrawer) {{
+
+    function activateTab(tabId) {{
+      panes.forEach((p) => p.classList.toggle("active", p.id === tabId));
+      dockBtns.forEach((b) => b.classList.toggle("active", b.dataset.tabBtn === tabId));
+      if (drawer) drawer.classList.remove("open");
+      if (burgerBtn) burgerBtn.setAttribute("aria-expanded", "false");
+      window.scrollTo({{ top: 0, behavior: "smooth" }});
+    }}
+
+    dockBtns.forEach((btn) => {{
+      btn.addEventListener("click", () => activateTab(btn.dataset.tabBtn));
+    }});
+    jumpBtns.forEach((btn) => {{
+      btn.addEventListener("click", () => activateTab(btn.dataset.jumpTab));
+    }});
+
+    if (burgerBtn && drawer) {{
       burgerBtn.addEventListener("click", () => {{
-        const open = burgerDrawer.classList.toggle("open");
+        const open = drawer.classList.toggle("open");
         burgerBtn.setAttribute("aria-expanded", open ? "true" : "false");
       }});
     }}
@@ -1090,77 +1497,59 @@ def generate_site_bundle(
       }});
     }}
 
-    // 3. Модальное окно и генератор индивидуальной подписанной лицензии
-    const licenseModal = document.getElementById("licenseModal");
-    const openTriggers = [
-      document.getElementById("openLicenseBtn"),
-      document.getElementById("heroLicenseBtn"),
-      document.getElementById("inlineLicenseBtn")
-    ].filter(Boolean);
-    const closeLicenseBtn = document.getElementById("closeLicenseBtn");
+    // 3. Генератор индивидуальной лицензии
+    const holderNameInput = document.getElementById("holderNameInput");
     const generateLicenseBtn = document.getElementById("generateLicenseBtn");
     const downloadLicenseBtn = document.getElementById("downloadLicenseBtn");
-    const holderNameInput = document.getElementById("holderNameInput");
     const licHolderOut = document.getElementById("licHolderOut");
     const licIdOut = document.getElementById("licIdOut");
+    const licVarOut = document.getElementById("licVarOut");
     const licDateOut = document.getElementById("licDateOut");
 
-    function refreshLicensePreview() {{
-      const rawName = (holderNameInput && holderNameInput.value.trim()) || "Гость DanyaHub";
-      const randomNum = Math.floor(1000 + Math.random() * 9000);
-      const today = new Date().toLocaleDateString("ru-RU");
-      if (licHolderOut) licHolderOut.textContent = rawName;
-      if (licIdOut) licIdOut.textContent = "DH-2026-" + randomNum;
-      if (licDateOut) licDateOut.textContent = "Выдано: " + today;
+    const variants = [
+      "РЕДАКЦИЯ А (Сетевая публикация и репосты)",
+      "РЕДАКЦИЯ Б (Расширенная редакция для авторов)",
+      "РЕДАКЦИЯ В (Персональный релиз с правом публикации)"
+    ];
+
+    function generateLicense() {{
+      const who = (holderNameInput && holderNameInput.value.trim()) || "Гость DanyaHub";
+      const code = Math.random().toString(16).slice(2, 10).toUpperCase();
+      const pickVar = variants[Math.floor(Math.random() * variants.length)];
+      const nowStr = new Date().toLocaleDateString("ru-RU");
+      if (licHolderOut) licHolderOut.textContent = who;
+      if (licIdOut) licIdOut.textContent = "DH-2027-" + code;
+      if (licVarOut) licVarOut.textContent = pickVar;
+      if (licDateOut) licDateOut.textContent = "Выдано: " + nowStr;
     }}
 
-    openTriggers.forEach((btn) => {{
-      btn.addEventListener("click", () => {{
-        refreshLicensePreview();
-        if (licenseModal) licenseModal.classList.add("open");
-        if (burgerDrawer) burgerDrawer.classList.remove("open");
-      }});
-    }});
-
-    if (generateLicenseBtn) {{
-      generateLicenseBtn.addEventListener("click", refreshLicensePreview);
-    }}
-
-    if (closeLicenseBtn && licenseModal) {{
-      closeLicenseBtn.addEventListener("click", () => licenseModal.classList.remove("open"));
-      licenseModal.addEventListener("click", (e) => {{
-        if (e.target === licenseModal) licenseModal.classList.remove("open");
-      }});
-    }}
+    if (generateLicenseBtn) generateLicenseBtn.addEventListener("click", generateLicense);
+    generateLicense();
 
     if (downloadLicenseBtn) {{
       downloadLicenseBtn.addEventListener("click", () => {{
-        const holder = (licHolderOut && licHolderOut.textContent) || "Гость DanyaHub";
-        const docId = (licIdOut && licIdOut.textContent) || "DH-2026-8841";
-        const issued = (licDateOut && licDateOut.textContent) || "2026";
-        const licText = [
+        const who = (licHolderOut && licHolderOut.textContent) || "Гость DanyaHub";
+        const docId = (licIdOut && licIdOut.textContent) || "DH-2027-0000";
+        const ver = (licVarOut && licVarOut.textContent) || variants[0];
+        const dt = (licDateOut && licDateOut.textContent) || "2026";
+        const txt = [
           "============================================================",
           "  [ ОПЕЧАТАНО ]   ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ DANYAHUB",
           "============================================================",
-          "Документ №: " + docId,
-          "Выдана пользователю: " + holder,
-          "Статус: Индивидуальная (разрешена публикация контента в сеть)",
+          "Документ: " + docId,
+          "Вариант: " + ver,
+          "Выдана пользователю: " + who,
           "Срок действия: до 2027 года",
-          issued,
-          "",
-          "Подпись владельца: Даня (DanyaHub • danyahub.site)",
-          "Печать: [ ОПЕЧАТАНО — ПОДЛИННИК DANYAHUB ]",
-          "",
-          "Telegram-канал владельца (чтобы быть в курсе):",
-          "https://t.me/+c-jXwsei3IRlYjgy",
-          "",
-          "Создано с энтузиастом Даней и кошечками, которые грузят ёлочку."
+          dt,
+          "Подпись создателя: Даня (DanyaHub • danyahub.site)",
+          "Печать: [ ОПЕЧАТАНО — DANYAHUB ]",
+          "Telegram: https://t.me/+c-jXwsei3IRlYjgy"
         ].join("\\n");
-        const blob = new Blob([licText], {{ type: "text/plain;charset=utf-8" }});
+        const blob = new Blob([txt], {{ type: "text/plain;charset=utf-8" }});
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = "DanyaHub_Individual_License_2027.txt";
+        a.download = "DanyaHub_License_" + docId + ".txt";
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -1168,7 +1557,7 @@ def generate_site_bundle(
       }});
     }}
 
-    // 4. Рычажок снежка
+    // 4. Рычажок обычного снежка
     const snowToggle = document.getElementById("snowToggle");
     if (snowToggle) {{
       try {{
@@ -1179,34 +1568,375 @@ def generate_site_bundle(
         }}
       }} catch (e) {{}}
       snowToggle.addEventListener("change", () => {{
-        if (window.toggleKdxSnow) {{
-          window.toggleKdxSnow(snowToggle.checked);
+        if (window.toggleKdxSnow) window.toggleKdxSnow(snowToggle.checked);
+      }});
+    }}
+
+    // 5. ПАСХАЛКА: Метель -> сверхточные снежинки на надписях -> котик в шляпе скачет и оставляет лапы -> Ой! Невидимая лопата
+    const blizzardToggle = document.getElementById("blizzardToggle");
+    const messCanvas = document.getElementById("blizzardMessCanvas");
+    const messCtx = messCanvas ? messCanvas.getContext("2d") : null;
+    const santaCat = document.getElementById("jumpingSantaCat");
+    const heroHat = document.getElementById("heroCatSantaHat");
+    const oyOverlay = document.getElementById("oyOverlay");
+    const takeShovelBtn = document.getElementById("takeShovelBtn");
+    const shovelHud = document.getElementById("shovelHud");
+    const shovelPct = document.getElementById("shovelPct");
+
+    let easterRunning = false;
+    let easterTimers = [];
+    let messItems = [];
+    let initialMessCount = 0;
+
+    function clearEasterTimers() {{
+      easterTimers.forEach((id) => clearTimeout(id));
+      easterTimers = [];
+    }}
+
+    // Прорисовка кристальной снежинки до единой копеечки
+    function drawHyperDetailedSnowflake(ctx, x, y, radius, angle) {{
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = "#f0f9ff";
+      ctx.shadowColor = "rgba(56, 189, 248, 0.9)";
+      ctx.shadowBlur = 6;
+      ctx.lineCap = "round";
+
+      for (let i = 0; i < 6; i++) {{
+        ctx.save();
+        ctx.rotate((Math.PI / 3) * i);
+
+        // Главный луч
+        ctx.lineWidth = Math.max(1.4, radius * 0.075);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -radius);
+        ctx.stroke();
+
+        // Три пары боковых кристаллов-веточек разной длины
+        const levels = [0.36, 0.62, 0.84];
+        const branchLens = [radius * 0.34, radius * 0.28, radius * 0.17];
+        levels.forEach((lv, idx) => {{
+          const by = -radius * lv;
+          const bl = branchLens[idx];
+          ctx.lineWidth = Math.max(1.0, radius * 0.055);
+          ctx.beginPath();
+          ctx.moveTo(0, by);
+          ctx.lineTo(-bl * 0.72, by - bl * 0.68);
+          ctx.moveTo(0, by);
+          ctx.lineTo(bl * 0.72, by - bl * 0.68);
+          ctx.stroke();
+
+          // Микро-насечки на средних веточках
+          if (idx === 1) {{
+            ctx.lineWidth = Math.max(0.8, radius * 0.04);
+            ctx.beginPath();
+            ctx.moveTo(-bl * 0.38, by - bl * 0.36);
+            ctx.lineTo(-bl * 0.62, by - bl * 0.22);
+            ctx.moveTo(bl * 0.38, by - bl * 0.36);
+            ctx.lineTo(bl * 0.62, by - bl * 0.22);
+            ctx.stroke();
+          }}
+        }});
+
+        // Ромбик на самом кончике луча
+        ctx.fillStyle = "#bae6fd";
+        ctx.beginPath();
+        ctx.moveTo(0, -radius - 2.5);
+        ctx.lineTo(2.2, -radius + 1.5);
+        ctx.lineTo(0, -radius + 4);
+        ctx.lineTo(-2.2, -radius + 1.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }}
+
+      // Центральная шестиугольная розетка
+      ctx.fillStyle = "#38bdf8";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {{
+        const a = (Math.PI / 3) * k;
+        const px = Math.cos(a) * (radius * 0.17);
+        const py = Math.sin(a) * (radius * 0.17);
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }}
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }}
+
+    // Прорисовка отпечатка кошачьей лапки поверх надписи
+    function drawCatPawPrint(ctx, x, y, scale, angle) {{
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = "rgba(186, 230, 253, 0.94)";
+      ctx.strokeStyle = "#1d4ed8";
+      ctx.lineWidth = 1.8;
+
+      // Центральная подушечка лапки
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.bezierCurveTo(11, -4, 15, 9, 8, 13);
+      ctx.bezierCurveTo(4, 15, 2, 12, 0, 12);
+      ctx.bezierCurveTo(-2, 12, -4, 15, -8, 13);
+      ctx.bezierCurveTo(-15, 9, -11, -4, 0, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 4 пальчика
+      const toes = [
+        {{ x: -11, y: -9, rx: 3.4, ry: 4.8, rot: -0.35 }},
+        {{ x: -4,  y: -14, rx: 3.6, ry: 5.2, rot: -0.12 }},
+        {{ x: 4,   y: -14, rx: 3.6, ry: 5.2, rot: 0.12 }},
+        {{ x: 11,  y: -9, rx: 3.4, ry: 4.8, rot: 0.35 }}
+      ];
+      toes.forEach((t) => {{
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.rotate(t.rot);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, t.rx, t.ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }});
+
+      ctx.restore();
+    }}
+
+    function renderMessCanvas() {{
+      if (!messCanvas || !messCtx) return;
+      messCanvas.width = window.innerWidth;
+      messCanvas.height = window.innerHeight;
+      messCtx.clearRect(0, 0, messCanvas.width, messCanvas.height);
+
+      for (const item of messItems) {{
+        if (item.cleared) continue;
+        if (item.kind === "flake") {{
+          drawHyperDetailedSnowflake(messCtx, item.x, item.y, item.size, item.angle);
+        }} else {{
+          drawCatPawPrint(messCtx, item.x, item.y, item.size, item.angle);
+        }}
+      }}
+    }}
+
+    function getVisibleTextRects() {{
+      const nodes = document.querySelectorAll(".tab-pane.active .snow-target-text, .tab-pane.active h1, .tab-pane.active h2, .tab-pane.active h3, .tab-pane.active p");
+      const rects = [];
+      nodes.forEach((el) => {{
+        const r = el.getBoundingClientRect();
+        if (r.width > 20 && r.height > 10 && r.bottom > 0 && r.top < window.innerHeight) {{
+          rects.push(r);
+        }}
+      }});
+      return rects;
+    }}
+
+    function stopBlizzardEasterEgg() {{
+      easterRunning = false;
+      clearEasterTimers();
+      messItems = [];
+      initialMessCount = 0;
+      if (window.setKdxBlizzardMode) window.setKdxBlizzardMode(false);
+      if (heroHat) heroHat.style.display = "none";
+      if (santaCat) santaCat.style.display = "none";
+      if (oyOverlay) oyOverlay.classList.remove("open");
+      if (shovelHud) shovelHud.classList.remove("open");
+      if (messCanvas) {{
+        messCanvas.classList.remove("shovel-active");
+        messCanvas.style.display = "none";
+      }}
+    }}
+
+    function startBlizzardEasterEgg() {{
+      stopBlizzardEasterEgg();
+      easterRunning = true;
+      if (window.setKdxBlizzardMode) window.setKdxBlizzardMode(true);
+      if (heroHat) heroHat.style.display = "block";
+      if (!messCanvas) return;
+
+      messCanvas.style.display = "block";
+      const rects = getVisibleTextRects();
+      const fallbackRect = {{
+        left: window.innerWidth * 0.15,
+        right: window.innerWidth * 0.85,
+        top: window.innerHeight * 0.2,
+        bottom: window.innerHeight * 0.75
+      }};
+      const targetRects = rects.length ? rects : [fallbackRect];
+
+      // 1. Постепенно засыпаем надписи резными снежинками (42 штуки)
+      const totalFlakesToSpawn = 42;
+      for (let i = 0; i < totalFlakesToSpawn; i++) {{
+        const tId = setTimeout(() => {{
+          if (!easterRunning) return;
+          const r = targetRects[i % targetRects.length];
+          const fx = r.left + Math.random() * Math.max(20, r.right - r.left);
+          const fy = r.top + Math.random() * Math.max(14, r.bottom - r.top);
+          messItems.push({{
+            kind: "flake",
+            x: fx,
+            y: fy,
+            size: 18 + Math.random() * 14,
+            angle: Math.random() * Math.PI,
+            cleared: false
+          }});
+          renderMessCanvas();
+        }}, 160 + i * 55);
+        easterTimers.push(tId);
+      }}
+
+      // 2. Котик в новогодней шапке выпрыгивает и скачет по надписям, оставляя лапки
+      const catStartTimer = setTimeout(() => {{
+        if (!easterRunning || !santaCat) return;
+        santaCat.style.display = "block";
+        const hops = 14;
+        for (let hIdx = 0; hIdx < hops; hIdx++) {{
+          const hopTimer = setTimeout(() => {{
+            if (!easterRunning) return;
+            const r = targetRects[hIdx % targetRects.length];
+            const cx = r.left + Math.random() * Math.max(30, r.right - r.left);
+            const cy = r.top + Math.random() * Math.max(18, r.bottom - r.top);
+            const tilt = (Math.random() - 0.5) * 36;
+            santaCat.style.left = Math.max(8, Math.min(window.innerWidth - 96, cx - 46)) + "px";
+            santaCat.style.top = Math.max(8, Math.min(window.innerHeight - 108, cy - 60)) + "px";
+            santaCat.style.transform = "rotate(" + tilt + "deg) scale(1.08)";
+
+            // Оставляем пару следов лапок прямо на надписи
+            messItems.push({{
+              kind: "paw",
+              x: cx - 14,
+              y: cy,
+              size: 1.15,
+              angle: (Math.random() - 0.5) * 0.8,
+              cleared: false
+            }});
+            messItems.push({{
+              kind: "paw",
+              x: cx + 16,
+              y: cy + 10,
+              size: 1.15,
+              angle: (Math.random() - 0.5) * 0.8,
+              cleared: false
+            }});
+            renderMessCanvas();
+          }}, hIdx * 175);
+          easterTimers.push(hopTimer);
+        }}
+
+        // 3. После прыжков котика — на весь экран «Ой! Бери лопату и убирай!»
+        const oyTimer = setTimeout(() => {{
+          if (!easterRunning) return;
+          if (santaCat) santaCat.style.display = "none";
+          initialMessCount = messItems.length;
+          if (oyOverlay) oyOverlay.classList.add("open");
+        }}, hops * 175 + 260);
+        easterTimers.push(oyTimer);
+      }}, 1500);
+      easterTimers.push(catStartTimer);
+    }}
+
+    function activateInvisibleShovel() {{
+      if (oyOverlay) oyOverlay.classList.remove("open");
+      if (shovelHud) shovelHud.classList.add("open");
+      if (messCanvas) messCanvas.classList.add("shovel-active");
+      updateShovelProgress();
+    }}
+
+    function updateShovelProgress() {{
+      if (!initialMessCount) return;
+      const remaining = messItems.filter((m) => !m.cleared).length;
+      const done = Math.min(100, Math.round(((initialMessCount - remaining) / initialMessCount) * 100));
+      if (shovelPct) shovelPct.textContent = done + "%";
+
+      if (remaining === 0 && easterRunning) {{
+        if (shovelPct) shovelPct.textContent = "100% Чисто! ✨";
+        const finishTimer = setTimeout(() => {{
+          if (blizzardToggle) blizzardToggle.checked = false;
+          stopBlizzardEasterEgg();
+        }}, 700);
+        easterTimers.push(finishTimer);
+      }}
+    }}
+
+    function sweepWithInvisibleShovel(clientX, clientY) {{
+      if (!messCanvas || !messCanvas.classList.contains("shovel-active")) return;
+      const brushRadius = 56;
+      let changed = false;
+      for (const item of messItems) {{
+        if (item.cleared) continue;
+        const dx = item.x - clientX;
+        const dy = item.y - clientY;
+        if (dx * dx + dy * dy <= brushRadius * brushRadius) {{
+          item.cleared = true;
+          changed = true;
+        }}
+      }}
+      if (changed) {{
+        renderMessCanvas();
+        updateShovelProgress();
+      }}
+    }}
+
+    if (takeShovelBtn) {{
+      takeShovelBtn.addEventListener("click", activateInvisibleShovel);
+    }}
+
+    if (messCanvas) {{
+      messCanvas.addEventListener("pointermove", (e) => {{
+        sweepWithInvisibleShovel(e.clientX, e.clientY);
+      }});
+      messCanvas.addEventListener("touchmove", (e) => {{
+        if (e.touches && e.touches.length) {{
+          for (let i = 0; i < e.touches.length; i++) {{
+            sweepWithInvisibleShovel(e.touches[i].clientX, e.touches[i].clientY);
+          }}
+        }}
+      }}, {{ passive: true }});
+    }}
+
+    if (blizzardToggle) {{
+      blizzardToggle.addEventListener("change", () => {{
+        if (blizzardToggle.checked) {{
+          startBlizzardEasterEgg();
+        }} else {{
+          stopBlizzardEasterEgg();
         }}
       }});
     }}
 
-    // 5. Загрузка JSON-манифеста и вывод найденных ZIP-архивов
-    const zipContainer = document.getElementById("zipFilesContainer");
+    // 6. Загрузка JSON-манифеста папки file
+    const filesBox = document.getElementById("sourceFilesContainer");
     fetch("./{manifest_json_name}", {{ cache: "no-store" }})
-      .then((res) => res.ok ? res.json() : Promise.reject(new Error("Manifest not found")))
+      .then((res) => res.ok ? res.json() : Promise.reject(new Error("No manifest")))
       .then((data) => {{
-        const archives = Array.isArray(data.zip_archives) ? data.zip_archives : [];
-        if (!archives.length) {{
-          zipContainer.innerHTML = "ZIP-архив появится здесь автоматически сразу после загрузки в ветку <code>main</code>.";
+        const items = Array.isArray(data.source_files) ? data.source_files : [];
+        if (!filesBox) return;
+        if (!items.length) {{
+          filesBox.innerHTML = "<span class='file-chip'>Папка file пока пуста — добавь файлы в ветку main</span>";
           return;
         }}
-        zipContainer.innerHTML = "";
-        archives.forEach((arc) => {{
-          const row = document.createElement("div");
-          row.className = "zip-item";
-          row.innerHTML =
-            "<div><strong>📦 " + arc.name + "</strong><div class='sub-note'>Путь: " + arc.path + " • Размер: " + arc.size_human + "</div></div>" +
-            "<a class='btn-primary' href='" + arc.download_url + "' download>⬇️ Скачать ZIP</a>";
-          zipContainer.appendChild(row);
+        filesBox.innerHTML = "";
+        items.forEach((f) => {{
+          const chip = document.createElement("span");
+          chip.className = "file-chip";
+          chip.textContent = "📄 " + f.path + " (" + f.size_human + ")";
+          filesBox.appendChild(chip);
         }});
       }})
       .catch(() => {{
-        zipContainer.innerHTML = "Сканер ожидает появление ZIP-архива в ветке <code>main</code>.";
+        if (filesBox) filesBox.innerHTML = "<span class='file-chip'>Ожидание манифеста из ветки main</span>";
       }});
   }})();
   </script>
@@ -1237,8 +1967,21 @@ def find_target_file(unpacked_dir: str, rel_target: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Упаковка, распаковка, генерация сайта + JSON и правка файлов")
+    parser = argparse.ArgumentParser(description="Сборка архивов из папки file, чтение tar.gz и генерация сайта")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
+
+    p_bundle = subparsers.add_parser("bundle", help="Собрать .tar.gz и .zip из папки file с индивидуальной лицензией")
+    p_bundle.add_argument("-s", "--source-dir", default="file", help="Папка с файлами (по умолчанию file)")
+    p_bundle.add_argument("--tar-out", default="build_unpacked/danyahub_user.tar.gz", help="Выходной .tar.gz")
+    p_bundle.add_argument("--zip-out", default="build_unpacked/danyahub_user.zip", help="Выходной .zip")
+    p_bundle.add_argument("-u", "--user", default="Гость DanyaHub", help="Имя/ник пользователя для лицензии")
+    p_bundle.add_argument("--salt", default="", help="Дополнительный параметр для вариативности лицензии")
+
+    p_read = subparsers.add_parser("read", help="Прочитать список файлов и содержимое файла внутри .tar.gz")
+    p_read.add_argument("archive", help="Путь к .tar.gz")
+    p_read.add_argument("--cat", default=None, help="Имя/путь файла внутри архива, чтобы прочитать его текст")
+    p_read.add_argument("--max-chars", type=int, default=12000, help="Максимум символов при чтении файла")
+    p_read.add_argument("--json", action="store_true", help="Вывести результат в формате JSON")
 
     p_pack = subparsers.add_parser("pack", help="Упаковать папку в .tar.gz")
     p_pack.add_argument("source_dir", help="Исходная папка")
@@ -1256,9 +1999,9 @@ def main() -> None:
     p_gen.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
     p_gen.add_argument("-o", "--output", default="site_dist/index.html", help="Куда сохранить index.html")
     p_gen.add_argument("-j", "--json-out", default="site_dist/site_manifest.json", help="Куда сохранить JSON-манифест")
-    p_gen.add_argument("-s", "--scan-dir", default=".", help="Папка репозитория для поиска .zip архивов")
+    p_gen.add_argument("-s", "--scan-dir", default="file", help="Папка с файлами (по умолчанию file)")
     p_gen.add_argument("--repo", default="danlil230/Mini-Apps", help="Репозиторий GitHub (owner/name)")
-    p_gen.add_argument("--branch", default="main", help="Ветка репозитория для ссылок на ZIP")
+    p_gen.add_argument("--branch", default="main", help="Ветка репозитория (по умолчанию main)")
 
     p_build = subparsers.add_parser("build", help="Распаковать .tar.gz и отредактировать файл внутри")
     p_build.add_argument("archive", help="Путь к .tar.gz")
@@ -1268,7 +2011,35 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    if args.cmd == "pack":
+    if args.cmd == "bundle":
+        res = build_user_archives(
+            source_dir=args.source_dir,
+            output_tar=args.tar_out,
+            output_zip=args.zip_out,
+            user_name=args.user,
+            extra_salt=args.salt,
+        )
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    elif args.cmd == "read":
+        info = read_tar_gz(args.archive, cat_file=args.cat, max_chars=args.max_chars)
+        if args.json:
+            print(json.dumps(info, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"Архив: {info['archive']} | Файлов: {info['file_count']}, "
+                f"Папок: {info['dir_count']}, Размер: {info['total_human']}"
+            )
+            for item in info["entries"]:
+                prefix = "[DIR] " if item["type"] == "dir" else f"[{item['size_human']}] "
+                print(f"  {prefix}{item['name']}")
+            if args.cat:
+                print("-" * 50)
+                if info["cat"]:
+                    print(f"Содержимое {info['cat']['member_name']}:\n")
+                    print(info["cat"]["content"])
+                else:
+                    print(f"Файл '{args.cat}' в архиве не найден.")
+    elif args.cmd == "pack":
         out = pack_tar_gz(args.source_dir, args.output)
         print(f"Упаковано: {out}")
     elif args.cmd == "unpack":
