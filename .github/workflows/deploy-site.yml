@@ -1,0 +1,55 @@
+name: Deploy DanyaHub Site
+
+on:
+  push:
+    branches:
+      - main
+      - основной
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate site and JSON manifest
+        run: |
+          python scripts/kdx_builder.py gen-file \
+            -c builtin_subs.json \
+            -o site_dist/index.html \
+            -j site_dist/site_manifest.json \
+            -s . \
+            --repo "${{ github.repository }}" \
+            --branch "${{ github.ref_name }}"
+          echo "danyahub.site" > site_dist/CNAME
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "site_dist"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
