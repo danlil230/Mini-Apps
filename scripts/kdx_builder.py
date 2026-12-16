@@ -72,6 +72,7 @@ def build_user_archives(
     user_name: str = "Гость DanyaHub",
     extra_salt: str = "",
 ) -> dict:
+    # Читаем строго из папки file
     src = os.path.abspath(source_dir)
     os.makedirs(src, exist_ok=True)
 
@@ -91,7 +92,7 @@ def build_user_archives(
         f"# DanyaHub — Пакет гайдов для пользователя: {user_name}\n\n"
         f"- Номер индивидуальной лицензии: `{doc_id}`\n"
         "- Срок действия лицензии: до 2027 года\n"
-        "- Файлы из папки `file` собраны автоматически.\n"
+        "- Файлы собраны автоматически только из папки `file`.\n"
         "- Индивидуальная лицензия приложена в файл `LICENSE_INDIVIDUAL.txt`.\n"
     ).encode("utf-8")
 
@@ -116,6 +117,7 @@ def build_user_archives(
     return {
         "doc_id": doc_id,
         "user": user_name,
+        "source_folder": "file",
         "files_count": len(collected_files),
         "tar_path": tar_abs,
         "tar_size": format_size(os.path.getsize(tar_abs)),
@@ -180,7 +182,7 @@ def read_tar_gz(archive_path: str, cat_file: str | None = None, max_chars: int =
     }
 
 
-def pack_tar_gz(source_dir: str, output_tar: str, excludes: set[str] | None = None) -> str:
+def pack_tar_gz(source_dir: str = "file", output_tar: str = "packages/app.tar.gz", excludes: set[str] | None = None) -> str:
     src = os.path.abspath(source_dir)
     out = os.path.abspath(output_tar)
     if not os.path.isdir(src):
@@ -188,7 +190,7 @@ def pack_tar_gz(source_dir: str, output_tar: str, excludes: set[str] | None = No
 
     excl = excludes or DEFAULT_EXCLUDES
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    root_name = os.path.basename(src.rstrip(os.sep)) or "project"
+    root_name = os.path.basename(src.rstrip(os.sep)) or "file"
 
     with tarfile.open(out, "w:gz") as tar:
         for root, dirs, files in os.walk(src):
@@ -226,6 +228,7 @@ def unpack_tar_gz(archive_path: str, dest_dir: str) -> str:
 
 
 def scan_source_files(source_dir: str = "file") -> list[dict]:
+    # Читаем строго только из папки file
     base = os.path.abspath(source_dir)
     if not os.path.isdir(base):
         return []
@@ -330,10 +333,10 @@ def make_subs_html(subs: list[dict]) -> str:
     Нажми <strong>«Сгенерировать»</strong> — система соберёт персональный конфиг и сразу отправит его тебе в <strong>Загрузки</strong>.
   </p>
   <div class="gen-form">
-    <input type="text" class="gen-input" id="cfgUserInput" placeholder="Имя или ник для индивидуального конфига..." maxlength="48" />
-    <button type="button" class="btn-primary" id="genDownloadConfigBtn">⚡ Сгенерировать</button>
+    <input type="text" class="gen-input kdx-user-name-sync" id="cfgUserInput" placeholder="Имя или ник для индивидуального конфига..." maxlength="48" />
+    <button type="button" class="btn-primary kdx-gen-config-btn" id="genDownloadConfigBtn">⚡ Сгенерировать</button>
   </div>
-  <div id="cfgGenStatus" class="status-note">Готово к генерации индивидуального конфига.</div>
+  <div id="cfgGenStatus" class="status-note kdx-gen-status-sync">Готово к генерации индивидуального конфига.</div>
 
   <div id="kdx-subs-items" class="subs-list" style="margin-top:16px;"></div>
 </section>
@@ -368,43 +371,46 @@ def make_subs_html(subs: list[dict]) -> str:
     }});
   }}
 
+  window.triggerDanyaHubConfigDownload = function(customName, statusTarget) {{
+    const who = (customName || "").trim() || "Пользователь";
+    const rnd = Math.floor(100000 + Math.random() * 900000);
+    const statuses = document.querySelectorAll(".kdx-gen-status-sync");
+    statuses.forEach((el) => {{ el.textContent = "⏳ Думаем... Собираем конфиг из папки file для «" + who + "»"; }});
+    if (statusTarget) statusTarget.textContent = "⏳ Думаем... Собираем конфиг из папки file для «" + who + "»";
+
+    setTimeout(() => {{
+      const payload = [
+        "# DanyaHub Personal Config (Source: file/)",
+        "USER=" + who,
+        "TOKEN=DH-" + rnd,
+        "SOURCE_FOLDER=file",
+        "VALID_UNTIL=2027",
+        "SOURCES=" + list.map((x) => x.url).join(","),
+        "CHANNEL=https://t.me/+c-jXwsei3IRlYjgy"
+      ].join("\\n");
+
+      const blob = new Blob([payload], {{ type: "text/plain;charset=utf-8" }});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const safeName = who.replace(/[^a-zA-Z0-9_-]+/g, "_") || "user";
+      a.href = url;
+      a.download = "DanyaHub_Config_" + safeName + "_" + rnd + ".txt";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
+      const doneMsg = "✅ Готово! Конфиг DH-" + rnd + " отправлен в Загрузки.";
+      statuses.forEach((el) => {{ el.textContent = doneMsg; }});
+      if (statusTarget) statusTarget.textContent = doneMsg;
+    }}, 500);
+  }};
+
   const genBtn = document.getElementById("genDownloadConfigBtn");
   const userInput = document.getElementById("cfgUserInput");
-  const statusEl = document.getElementById("cfgGenStatus");
-
   if (genBtn) {{
     genBtn.addEventListener("click", () => {{
-      const who = (userInput && userInput.value.trim()) || "Пользователь";
-      const rnd = Math.floor(100000 + Math.random() * 900000);
-      genBtn.disabled = true;
-      genBtn.textContent = "⏳ Думаем...";
-      if (statusEl) statusEl.textContent = "Собираем индивидуальный конфиг для «" + who + "»...";
-
-      setTimeout(() => {{
-        const payload = [
-          "# DanyaHub Personal Config",
-          "USER=" + who,
-          "TOKEN=DH-" + rnd,
-          "VALID_UNTIL=2027",
-          "SOURCES=" + list.map((x) => x.url).join(","),
-          "CHANNEL=https://t.me/+c-jXwsei3IRlYjgy"
-        ].join("\\n");
-
-        const blob = new Blob([payload], {{ type: "text/plain;charset=utf-8" }});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        const safeName = who.replace(/[^a-zA-Z0-9_-]+/g, "_") || "user";
-        a.href = url;
-        a.download = "DanyaHub_Config_" + safeName + "_" + rnd + ".txt";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-
-        genBtn.disabled = false;
-        genBtn.textContent = "⚡ Сгенерировать";
-        if (statusEl) statusEl.textContent = "Готово! Конфиг DH-" + rnd + " отправлен в Загрузки.";
-      }}, 550);
+      window.triggerDanyaHubConfigDownload(userInput ? userInput.value : "", document.getElementById("cfgGenStatus"));
     }});
   }}
 }})();
@@ -481,14 +487,15 @@ def generate_site_bundle(
         }
     ]
 
-    source_files = scan_source_files(scan_dir)
+    # Читаем только из папки file
+    source_files = scan_source_files("file")
 
     site_manifest = {
         "site": "DanyaHub",
         "domain": "danyahub.site",
         "repo": repo,
         "branch": branch,
-        "source_folder": scan_dir,
+        "source_folder": "file",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "zip_password_hint": "danya1234",
         "license_valid_until": "2027",
@@ -712,10 +719,10 @@ def generate_site_bundle(
     .tab-pane {{ display: none; }}
     .tab-pane.active {{ display: block; }}
 
-    /* Главная: только самое важное */
+    /* Главная: только самое важное + быстрая кнопка Сгенерировать */
     .hero {{
       text-align: center;
-      padding: 32px 22px;
+      padding: 30px 22px;
       border-radius: 22px;
       background: linear-gradient(160deg, rgba(15, 34, 72, 0.92), rgba(7, 17, 38, 0.95));
       border: 1px solid var(--border-strong);
@@ -764,6 +771,14 @@ def generate_site_bundle(
       color: var(--muted);
       font-size: 15px;
       line-height: 1.5;
+    }}
+    .quick-gen-box {{
+      max-width: 540px;
+      margin: 0 auto 18px;
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(6, 15, 34, 0.78);
+      border: 1px solid var(--border);
     }}
     .hero-actions {{
       display: flex;
@@ -949,7 +964,7 @@ def generate_site_bundle(
       cursor: pointer;
     }}
     .btn-primary {{
-      padding: 9px 16px;
+      padding: 10px 18px;
       border-radius: 10px;
       border: none;
       background: linear-gradient(135deg, var(--blue-bright), var(--cyan));
@@ -986,10 +1001,10 @@ def generate_site_bundle(
       display: flex;
       gap: 10px;
       flex-wrap: wrap;
-      margin: 12px 0;
+      margin: 0;
     }}
     .gen-input {{
-      flex: 1 1 220px;
+      flex: 1 1 200px;
       padding: 10px 13px;
       border-radius: 10px;
       border: 1px solid var(--border-strong);
@@ -1229,7 +1244,6 @@ def generate_site_bundle(
               <path d="M14 30L10 14L25 22C27.2 21.3 29.6 21 32 21C34.4 21 36.8 21.3 39 22L54 14L50 30C52.6 33.4 54 37.5 54 42C54 53 44.2 59 32 59C19.8 59 10 53 10 42C10 37.5 11.4 33.4 14 30Z" fill="#0d2247" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round"/>
               <path d="M15 26L13 17L22 22" fill="#2563eb"/>
               <path d="M49 26L51 17L42 22" fill="#2563eb"/>
-              <!-- Новогодняя шапочка котика (появляется при метели) -->
               <g id="heroCatSantaHat" style="display:none;">
                 <path d="M18 21C22 7 38 4 47 16L53 20L45 23C38 18 26 18 18 21Z" fill="#ef4444" stroke="#ffffff" stroke-width="1.3"/>
                 <rect x="16" y="19" width="32" height="5.5" rx="2.7" fill="#ffffff"/>
@@ -1246,7 +1260,16 @@ def generate_site_bundle(
         </div>
         <div class="domain-badge">danyahub.site • Домен свой</div>
         <h1 class="snow-target-text">Встречайте новый сайт на новом домене!</h1>
-        <p class="subtitle snow-target-text">Официальная панель Дани: переключайся между разделами в нижнем овале — без длинной прокрутки.</p>
+        <p class="subtitle snow-target-text">Папка <code>file</code> в ветке <code>main</code> собирает архивы сама, а конфиг скачивается сразу в Загрузки.</p>
+
+        <!-- Быстрая генерация конфига прямо на главной -->
+        <div class="quick-gen-box">
+          <div class="gen-form">
+            <input type="text" class="gen-input kdx-user-name-sync" id="homeQuickNameInput" placeholder="Введи имя или ник..." maxlength="48" />
+            <button type="button" class="btn-primary" id="homeQuickGenBtn">⚡ Сгенерировать</button>
+          </div>
+          <div id="homeQuickStatus" class="status-note kdx-gen-status-sync">Нажми «Сгенерировать» — конфиг улетит прямо в Загрузки.</div>
+        </div>
 
         <div class="hero-actions">
           <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал DanyaHub</a>
@@ -1313,8 +1336,9 @@ def generate_site_bundle(
 
           <div class="step-item snow-target-text">
             <strong>2. Всё необходимое в архиве уже имеется:</strong> есть первая инструкция <code>README.md</code> и приложенная лицензия при необходимости. Действует до <strong>2027 года</strong> и является <strong>общественной</strong>. Чтобы публиковать контент в сеть, перейди во вкладку <strong>«Лицензия»</strong> и сгенерируй индивидуальную:
-            <div style="margin-top:10px;">
+            <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;">
               <button type="button" class="btn-primary" data-jump-tab="tab-license">📜 Открыть генератор лицензии</button>
+              <button type="button" class="btn-primary kdx-gen-config-btn" id="archiveGenConfigBtn">⚡ Сгенерировать конфиг</button>
             </div>
           </div>
         </div>
@@ -1334,7 +1358,7 @@ def generate_site_bundle(
         </p>
 
         <div class="gen-form">
-          <input type="text" class="gen-input" id="holderNameInput" placeholder="Введи своё имя или никнейм..." maxlength="48" />
+          <input type="text" class="gen-input kdx-user-name-sync" id="holderNameInput" placeholder="Введи своё имя или никнейм..." maxlength="48" />
           <button type="button" class="btn-primary" id="generateLicenseBtn">⚡ Сгенерировать</button>
         </div>
 
@@ -1384,11 +1408,9 @@ def generate_site_bundle(
   <!-- Котик в новогодней шляпе, скачущий по сайту -->
   <div id="jumpingSantaCat" aria-hidden="true">
     <svg width="92" height="106" viewBox="0 0 92 106" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <!-- Новогодняя красная шапка с белым мехом и помпоном -->
       <path d="M24 34C27 12 52 6 66 22L78 28L66 34C54 27 36 27 24 34Z" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
       <rect x="21" y="30" width="48" height="9" rx="4.5" fill="#ffffff"/>
       <circle cx="79" cy="28" r="6.5" fill="#ffffff"/>
-      <!-- Голова и ушки котика -->
       <path d="M22 46L17 26L34 36C37.5 35 41.5 35 45 35C48.5 35 52.5 35 56 36L73 26L68 46C72 51 74 57 74 64C74 80 60 89 45 89C30 89 16 80 16 64C16 57 18 51 22 46Z" fill="#0f2854" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round"/>
       <circle cx="34" cy="59" r="5" fill="#7dd3fc"/>
       <circle cx="56" cy="59" r="5" fill="#7dd3fc"/>
@@ -1396,7 +1418,6 @@ def generate_site_bundle(
       <circle cx="57.5" cy="57.5" r="1.8" fill="#ffffff"/>
       <path d="M41 68L45 72L49 68H41Z" fill="#38bdf8"/>
       <path d="M36 75C39 78 42.5 78 45 74.5C47.5 78 51 78 54 75" stroke="#7dd3fc" stroke-width="2.5" stroke-linecap="round"/>
-      <!-- Лапки снизу -->
       <ellipse cx="30" cy="93" rx="9" ry="6" fill="#38bdf8"/>
       <ellipse cx="60" cy="93" rx="9" ry="6" fill="#38bdf8"/>
     </svg>
@@ -1426,7 +1447,6 @@ def generate_site_bundle(
 
   <script>
   (function() {{
-    // 0. Детальная SVG-снежинка на каждую кнопочку
     const snowflakeSvg =
       '<svg class="btn-corner-flake" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
       '<g stroke="#e0f2fe" stroke-width="1.7" stroke-linecap="round">' +
@@ -1453,7 +1473,41 @@ def generate_site_bundle(
     }}
     decorateButtonsWithSnowflakes();
 
-    // 1. Переключение вкладок в нижнем овале
+    // Синхронизация имени между полями ввода
+    const syncedInputs = document.querySelectorAll(".kdx-user-name-sync");
+    syncedInputs.forEach((inp) => {{
+      inp.addEventListener("input", () => {{
+        syncedInputs.forEach((other) => {{
+          if (other !== inp) other.value = inp.value;
+        }});
+      }});
+    }});
+
+    function getActiveUserName() {{
+      for (const inp of syncedInputs) {{
+        if (inp.value && inp.value.trim()) return inp.value.trim();
+      }}
+      return "Пользователь";
+    }}
+
+    const homeQuickGenBtn = document.getElementById("homeQuickGenBtn");
+    if (homeQuickGenBtn) {{
+      homeQuickGenBtn.addEventListener("click", () => {{
+        if (window.triggerDanyaHubConfigDownload) {{
+          window.triggerDanyaHubConfigDownload(getActiveUserName(), document.getElementById("homeQuickStatus"));
+        }}
+      }});
+    }}
+
+    const archiveGenConfigBtn = document.getElementById("archiveGenConfigBtn");
+    if (archiveGenConfigBtn) {{
+      archiveGenConfigBtn.addEventListener("click", () => {{
+        if (window.triggerDanyaHubConfigDownload) {{
+          window.triggerDanyaHubConfigDownload(getActiveUserName());
+        }}
+      }});
+    }}
+
     const panes = document.querySelectorAll(".tab-pane");
     const dockBtns = document.querySelectorAll("[data-tab-btn]");
     const jumpBtns = document.querySelectorAll("[data-jump-tab]");
@@ -1482,7 +1536,6 @@ def generate_site_bundle(
       }});
     }}
 
-    // 2. Копирование пароля danya1234
     const copyPassBtn = document.getElementById("copyPassBtn");
     if (copyPassBtn) {{
       copyPassBtn.addEventListener("click", () => {{
@@ -1497,7 +1550,6 @@ def generate_site_bundle(
       }});
     }}
 
-    // 3. Генератор индивидуальной лицензии
     const holderNameInput = document.getElementById("holderNameInput");
     const generateLicenseBtn = document.getElementById("generateLicenseBtn");
     const downloadLicenseBtn = document.getElementById("downloadLicenseBtn");
@@ -1557,7 +1609,6 @@ def generate_site_bundle(
       }});
     }}
 
-    // 4. Рычажок обычного снежка
     const snowToggle = document.getElementById("snowToggle");
     if (snowToggle) {{
       try {{
@@ -1572,7 +1623,6 @@ def generate_site_bundle(
       }});
     }}
 
-    // 5. ПАСХАЛКА: Метель -> сверхточные снежинки на надписях -> котик в шляпе скачет и оставляет лапы -> Ой! Невидимая лопата
     const blizzardToggle = document.getElementById("blizzardToggle");
     const messCanvas = document.getElementById("blizzardMessCanvas");
     const messCtx = messCanvas ? messCanvas.getContext("2d") : null;
@@ -1593,7 +1643,6 @@ def generate_site_bundle(
       easterTimers = [];
     }}
 
-    // Прорисовка кристальной снежинки до единой копеечки
     function drawHyperDetailedSnowflake(ctx, x, y, radius, angle) {{
       ctx.save();
       ctx.translate(x, y);
@@ -1606,15 +1655,12 @@ def generate_site_bundle(
       for (let i = 0; i < 6; i++) {{
         ctx.save();
         ctx.rotate((Math.PI / 3) * i);
-
-        // Главный луч
         ctx.lineWidth = Math.max(1.4, radius * 0.075);
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(0, -radius);
         ctx.stroke();
 
-        // Три пары боковых кристаллов-веточек разной длины
         const levels = [0.36, 0.62, 0.84];
         const branchLens = [radius * 0.34, radius * 0.28, radius * 0.17];
         levels.forEach((lv, idx) => {{
@@ -1628,7 +1674,6 @@ def generate_site_bundle(
           ctx.lineTo(bl * 0.72, by - bl * 0.68);
           ctx.stroke();
 
-          // Микро-насечки на средних веточках
           if (idx === 1) {{
             ctx.lineWidth = Math.max(0.8, radius * 0.04);
             ctx.beginPath();
@@ -1640,7 +1685,6 @@ def generate_site_bundle(
           }}
         }});
 
-        // Ромбик на самом кончике луча
         ctx.fillStyle = "#bae6fd";
         ctx.beginPath();
         ctx.moveTo(0, -radius - 2.5);
@@ -1649,11 +1693,9 @@ def generate_site_bundle(
         ctx.lineTo(-2.2, -radius + 1.5);
         ctx.closePath();
         ctx.fill();
-
         ctx.restore();
       }}
 
-      // Центральная шестиугольная розетка
       ctx.fillStyle = "#38bdf8";
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 1.2;
@@ -1668,11 +1710,9 @@ def generate_site_bundle(
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-
       ctx.restore();
     }}
 
-    // Прорисовка отпечатка кошачьей лапки поверх надписи
     function drawCatPawPrint(ctx, x, y, scale, angle) {{
       ctx.save();
       ctx.translate(x, y);
@@ -1683,7 +1723,6 @@ def generate_site_bundle(
       ctx.strokeStyle = "#1d4ed8";
       ctx.lineWidth = 1.8;
 
-      // Центральная подушечка лапки
       ctx.beginPath();
       ctx.moveTo(0, -4);
       ctx.bezierCurveTo(11, -4, 15, 9, 8, 13);
@@ -1694,7 +1733,6 @@ def generate_site_bundle(
       ctx.fill();
       ctx.stroke();
 
-      // 4 пальчика
       const toes = [
         {{ x: -11, y: -9, rx: 3.4, ry: 4.8, rot: -0.35 }},
         {{ x: -4,  y: -14, rx: 3.6, ry: 5.2, rot: -0.12 }},
@@ -1776,7 +1814,6 @@ def generate_site_bundle(
       }};
       const targetRects = rects.length ? rects : [fallbackRect];
 
-      // 1. Постепенно засыпаем надписи резными снежинками (42 штуки)
       const totalFlakesToSpawn = 42;
       for (let i = 0; i < totalFlakesToSpawn; i++) {{
         const tId = setTimeout(() => {{
@@ -1797,7 +1834,6 @@ def generate_site_bundle(
         easterTimers.push(tId);
       }}
 
-      // 2. Котик в новогодней шапке выпрыгивает и скачет по надписям, оставляя лапки
       const catStartTimer = setTimeout(() => {{
         if (!easterRunning || !santaCat) return;
         santaCat.style.display = "block";
@@ -1813,7 +1849,6 @@ def generate_site_bundle(
             santaCat.style.top = Math.max(8, Math.min(window.innerHeight - 108, cy - 60)) + "px";
             santaCat.style.transform = "rotate(" + tilt + "deg) scale(1.08)";
 
-            // Оставляем пару следов лапок прямо на надписи
             messItems.push({{
               kind: "paw",
               x: cx - 14,
@@ -1835,7 +1870,6 @@ def generate_site_bundle(
           easterTimers.push(hopTimer);
         }}
 
-        // 3. После прыжков котика — на весь экран «Ой! Бери лопату и убирай!»
         const oyTimer = setTimeout(() => {{
           if (!easterRunning) return;
           if (santaCat) santaCat.style.display = "none";
@@ -1916,7 +1950,6 @@ def generate_site_bundle(
       }});
     }}
 
-    // 6. Загрузка JSON-манифеста папки file
     const filesBox = document.getElementById("sourceFilesContainer");
     fetch("./{manifest_json_name}", {{ cache: "no-store" }})
       .then((res) => res.ok ? res.json() : Promise.reject(new Error("No manifest")))
@@ -1931,12 +1964,12 @@ def generate_site_bundle(
         items.forEach((f) => {{
           const chip = document.createElement("span");
           chip.className = "file-chip";
-          chip.textContent = "📄 " + f.path + " (" + f.size_human + ")";
+          chip.textContent = "📄 file/" + f.path + " (" + f.size_human + ")";
           filesBox.appendChild(chip);
         }});
       }})
       .catch(() => {{
-        if (filesBox) filesBox.innerHTML = "<span class='file-chip'>Ожидание манифеста из ветки main</span>";
+        if (filesBox) filesBox.innerHTML = "<span class='file-chip'>Ожидание манифеста из папки file (ветка main)</span>";
       }});
   }})();
   </script>
@@ -1971,7 +2004,6 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
     p_bundle = subparsers.add_parser("bundle", help="Собрать .tar.gz и .zip из папки file с индивидуальной лицензией")
-    p_bundle.add_argument("-s", "--source-dir", default="file", help="Папка с файлами (по умолчанию file)")
     p_bundle.add_argument("--tar-out", default="build_unpacked/danyahub_user.tar.gz", help="Выходной .tar.gz")
     p_bundle.add_argument("--zip-out", default="build_unpacked/danyahub_user.zip", help="Выходной .zip")
     p_bundle.add_argument("-u", "--user", default="Гость DanyaHub", help="Имя/ник пользователя для лицензии")
@@ -1983,8 +2015,7 @@ def main() -> None:
     p_read.add_argument("--max-chars", type=int, default=12000, help="Максимум символов при чтении файла")
     p_read.add_argument("--json", action="store_true", help="Вывести результат в формате JSON")
 
-    p_pack = subparsers.add_parser("pack", help="Упаковать папку в .tar.gz")
-    p_pack.add_argument("source_dir", help="Исходная папка")
+    p_pack = subparsers.add_parser("pack", help="Упаковать папку file в .tar.gz")
     p_pack.add_argument("-o", "--output", default="packages/app.tar.gz", help="Куда сохранить архив")
 
     p_unpack = subparsers.add_parser("unpack", help="Распаковать .tar.gz")
@@ -1995,11 +2026,10 @@ def main() -> None:
     p_edit.add_argument("target_file", help="Путь к файлу")
     p_edit.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
 
-    p_gen = subparsers.add_parser("gen-file", help="Сгенерировать index.html и JSON-манифест сайта")
+    p_gen = subparsers.add_parser("gen-file", help="Сгенерировать index.html и JSON-манифест сайта из папки file")
     p_gen.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
     p_gen.add_argument("-o", "--output", default="site_dist/index.html", help="Куда сохранить index.html")
     p_gen.add_argument("-j", "--json-out", default="site_dist/site_manifest.json", help="Куда сохранить JSON-манифест")
-    p_gen.add_argument("-s", "--scan-dir", default="file", help="Папка с файлами (по умолчанию file)")
     p_gen.add_argument("--repo", default="danlil230/Mini-Apps", help="Репозиторий GitHub (owner/name)")
     p_gen.add_argument("--branch", default="main", help="Ветка репозитория (по умолчанию main)")
 
@@ -2013,7 +2043,7 @@ def main() -> None:
 
     if args.cmd == "bundle":
         res = build_user_archives(
-            source_dir=args.source_dir,
+            source_dir="file",
             output_tar=args.tar_out,
             output_zip=args.zip_out,
             user_name=args.user,
@@ -2040,8 +2070,8 @@ def main() -> None:
                 else:
                     print(f"Файл '{args.cat}' в архиве не найден.")
     elif args.cmd == "pack":
-        out = pack_tar_gz(args.source_dir, args.output)
-        print(f"Упаковано: {out}")
+        out = pack_tar_gz("file", args.output)
+        print(f"Упаковано из папки file: {out}")
     elif args.cmd == "unpack":
         dst = unpack_tar_gz(args.archive, args.dest)
         print(f"Распаковано в: {dst}")
@@ -2053,7 +2083,7 @@ def main() -> None:
             config_path=args.config,
             output_html=args.output,
             output_json=args.json_out,
-            scan_dir=args.scan_dir,
+            scan_dir="file",
             repo=args.repo,
             branch=args.branch,
         )
