@@ -72,7 +72,6 @@ def build_user_archives(
     user_name: str = "Гость DanyaHub",
     extra_salt: str = "",
 ) -> dict:
-    # Читаем строго из папки file
     src = os.path.abspath(source_dir)
     os.makedirs(src, exist_ok=True)
 
@@ -92,7 +91,7 @@ def build_user_archives(
         f"# DanyaHub — Пакет гайдов для пользователя: {user_name}\n\n"
         f"- Номер индивидуальной лицензии: `{doc_id}`\n"
         "- Срок действия лицензии: до 2027 года\n"
-        "- Файлы собраны автоматически только из папки `file`.\n"
+        "- Файлы собраны автоматически из папки `file`.\n"
         "- Индивидуальная лицензия приложена в файл `LICENSE_INDIVIDUAL.txt`.\n"
     ).encode("utf-8")
 
@@ -228,7 +227,6 @@ def unpack_tar_gz(archive_path: str, dest_dir: str) -> str:
 
 
 def scan_source_files(source_dir: str = "file") -> list[dict]:
-    # Читаем строго только из папки file
     base = os.path.abspath(source_dir)
     if not os.path.isdir(base):
         return []
@@ -487,8 +485,8 @@ def generate_site_bundle(
         }
     ]
 
-    # Читаем только из папки file
-    source_files = scan_source_files("file")
+    effective_scan_dir = scan_dir if os.path.isdir(scan_dir) else "file"
+    source_files = scan_source_files(effective_scan_dir)
 
     site_manifest = {
         "site": "DanyaHub",
@@ -719,7 +717,6 @@ def generate_site_bundle(
     .tab-pane {{ display: none; }}
     .tab-pane.active {{ display: block; }}
 
-    /* Главная: только самое важное + быстрая кнопка Сгенерировать */
     .hero {{
       text-align: center;
       padding: 30px 22px;
@@ -1056,7 +1053,6 @@ def generate_site_bundle(
       color: #7dd3fc;
     }}
 
-    /* Нижний овальный переключатель вкладок */
     .oval-dock-wrap {{
       position: fixed;
       left: 0;
@@ -1103,7 +1099,6 @@ def generate_site_bundle(
       box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
     }}
 
-    /* Слой пасхалки: метель + котик в новогодней шапке + невидимая лопата */
     #blizzardMessCanvas {{
       position: fixed;
       inset: 0;
@@ -1235,7 +1230,6 @@ def generate_site_bundle(
       </div>
     </div>
 
-    <!-- ВКЛАДКА 1: ГЛАВНАЯ -->
     <div class="tab-pane active" id="tab-home">
       <header class="hero">
         <div class="cat-logo" title="DanyaHub Cat">
@@ -1262,7 +1256,6 @@ def generate_site_bundle(
         <h1 class="snow-target-text">Встречайте новый сайт на новом домене!</h1>
         <p class="subtitle snow-target-text">Папка <code>file</code> в ветке <code>main</code> собирает архивы сама, а конфиг скачивается сразу в Загрузки.</p>
 
-        <!-- Быстрая генерация конфига прямо на главной -->
         <div class="quick-gen-box">
           <div class="gen-form">
             <input type="text" class="gen-input kdx-user-name-sync" id="homeQuickNameInput" placeholder="Введи имя или ник..." maxlength="48" />
@@ -1305,7 +1298,6 @@ def generate_site_bundle(
       </section>
     </div>
 
-    <!-- ВКЛАДКА 2: АРХИВ И ГАЙДЫ -->
     <div class="tab-pane" id="tab-archive">
       <section class="card-panel">
         <div class="section-head">
@@ -1345,7 +1337,6 @@ def generate_site_bundle(
       </section>
     </div>
 
-    <!-- ВКЛАДКА 3: ИНДИВИДУАЛЬНАЯ ЛИЦЕНЗИЯ -->
     <div class="tab-pane" id="tab-license">
       <section class="card-panel">
         <div class="section-head">
@@ -1382,7 +1373,6 @@ def generate_site_bundle(
       </section>
     </div>
 
-    <!-- ВКЛАДКА 4: КОНФИГИ И ПОДПИСКИ -->
     <div class="tab-pane" id="tab-configs">
       {subs_part}
     </div>
@@ -1392,7 +1382,6 @@ def generate_site_bundle(
     </footer>
   </div>
 
-  <!-- Нижний овальный переключатель вкладок -->
   <div class="oval-dock-wrap">
     <div class="oval-dock" role="tablist" aria-label="Разделы сайта">
       <button type="button" class="oval-tab active" data-tab-btn="tab-home">🏠 Главная</button>
@@ -1402,10 +1391,8 @@ def generate_site_bundle(
     </div>
   </div>
 
-  <!-- Слой метели, детализированных снежинок, лапок и невидимой лопаты -->
   <canvas id="blizzardMessCanvas"></canvas>
 
-  <!-- Котик в новогодней шляпе, скачущий по сайту -->
   <div id="jumpingSantaCat" aria-hidden="true">
     <svg width="92" height="106" viewBox="0 0 92 106" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path d="M24 34C27 12 52 6 66 22L78 28L66 34C54 27 36 27 24 34Z" fill="#ef4444" stroke="#ffffff" stroke-width="2"/>
@@ -1423,7 +1410,6 @@ def generate_site_bundle(
     </svg>
   </div>
 
-  <!-- Баннер на весь экран: Ой! Бери лопату и убирай -->
   <div id="oyOverlay" role="dialog" aria-modal="true">
     <div class="oy-card">
       <div class="oy-big">Ой!</div>
@@ -1437,7 +1423,6 @@ def generate_site_bundle(
     </div>
   </div>
 
-  <!-- Индикатор расчистки невидимой лопатой -->
   <div id="shovelHud">
     <span>🧹 Невидимая лопата: поводи пальцем по экрану</span>
     <span id="shovelPct" style="color:#7dd3fc;">0%</span>
@@ -1473,7 +1458,6 @@ def generate_site_bundle(
     }}
     decorateButtonsWithSnowflakes();
 
-    // Синхронизация имени между полями ввода
     const syncedInputs = document.querySelectorAll(".kdx-user-name-sync");
     syncedInputs.forEach((inp) => {{
       inp.addEventListener("input", () => {{
@@ -2004,6 +1988,7 @@ def main() -> None:
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
     p_bundle = subparsers.add_parser("bundle", help="Собрать .tar.gz и .zip из папки file с индивидуальной лицензией")
+    p_bundle.add_argument("-s", "--source-dir", default="file", help="Папка с файлами (по умолчанию file)")
     p_bundle.add_argument("--tar-out", default="build_unpacked/danyahub_user.tar.gz", help="Выходной .tar.gz")
     p_bundle.add_argument("--zip-out", default="build_unpacked/danyahub_user.zip", help="Выходной .zip")
     p_bundle.add_argument("-u", "--user", default="Гость DanyaHub", help="Имя/ник пользователя для лицензии")
@@ -2016,6 +2001,7 @@ def main() -> None:
     p_read.add_argument("--json", action="store_true", help="Вывести результат в формате JSON")
 
     p_pack = subparsers.add_parser("pack", help="Упаковать папку file в .tar.gz")
+    p_pack.add_argument("-s", "--source-dir", default="file", help="Исходная папка (по умолчанию file)")
     p_pack.add_argument("-o", "--output", default="packages/app.tar.gz", help="Куда сохранить архив")
 
     p_unpack = subparsers.add_parser("unpack", help="Распаковать .tar.gz")
@@ -2030,6 +2016,7 @@ def main() -> None:
     p_gen.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
     p_gen.add_argument("-o", "--output", default="site_dist/index.html", help="Куда сохранить index.html")
     p_gen.add_argument("-j", "--json-out", default="site_dist/site_manifest.json", help="Куда сохранить JSON-манифест")
+    p_gen.add_argument("-s", "--scan-dir", default="file", help="Папка с файлами (по умолчанию file)")
     p_gen.add_argument("--repo", default="danlil230/Mini-Apps", help="Репозиторий GitHub (owner/name)")
     p_gen.add_argument("--branch", default="main", help="Ветка репозитория (по умолчанию main)")
 
@@ -2042,8 +2029,9 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.cmd == "bundle":
+        src_dir = args.source_dir if os.path.isdir(args.source_dir) else "file"
         res = build_user_archives(
-            source_dir="file",
+            source_dir=src_dir,
             output_tar=args.tar_out,
             output_zip=args.zip_out,
             user_name=args.user,
@@ -2070,7 +2058,8 @@ def main() -> None:
                 else:
                     print(f"Файл '{args.cat}' в архиве не найден.")
     elif args.cmd == "pack":
-        out = pack_tar_gz("file", args.output)
+        src_dir = args.source_dir if os.path.isdir(args.source_dir) else "file"
+        out = pack_tar_gz(src_dir, args.output)
         print(f"Упаковано из папки file: {out}")
     elif args.cmd == "unpack":
         dst = unpack_tar_gz(args.archive, args.dest)
@@ -2079,11 +2068,12 @@ def main() -> None:
         edited = edit_file(args.target_file, args.config)
         print(f"Отредактировано: {edited}")
     elif args.cmd == "gen-file":
+        src_dir = args.scan_dir if os.path.isdir(args.scan_dir) else "file"
         html_file, json_file = generate_site_bundle(
             config_path=args.config,
             output_html=args.output,
             output_json=args.json_out,
-            scan_dir="file",
+            scan_dir=src_dir,
             repo=args.repo,
             branch=args.branch,
         )
