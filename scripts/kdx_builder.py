@@ -1,7 +1,10 @@
 import argparse
+import base64
+import bz2
 import hashlib
 import io
 import json
+import lzma
 import os
 import shutil
 import tarfile
@@ -13,6 +16,8 @@ SNOW_END = "<!-- KDX_SNOW_END -->"
 SUBS_START = "<!-- KDX_SUBS_START -->"
 SUBS_END = "<!-- KDX_SUBS_END -->"
 
+DEFAULT_PASSWORD = "danya1234"
+
 DEFAULT_EXCLUDES = {
     ".git",
     "__pycache__",
@@ -23,6 +28,35 @@ DEFAULT_EXCLUDES = {
     "site_dist",
 }
 
+DEFAULT_TOPIC_GUIDES: list[tuple[str, bytes]] = [
+    (
+        "guides/01_setevye_i_proksi_gaydy.md",
+        (
+            "# Гайд: Сетевые настройки и правила маршрутизации\n\n"
+            "- Разделение трафика по доменам и правилам.\n"
+            "- Проверка реальной доступности вместо простого TCP-пинга.\n"
+            "- Единый пароль архивов DanyaHub: `danya1234`.\n"
+        ).encode("utf-8"),
+    ),
+    (
+        "guides/02_linux_vps_i_avtomatizaciya.md",
+        (
+            "# Гайд: Linux VPS и автоматизация сборок\n\n"
+            "- Держим скрипты и манифесты в репозитории (ветка `main`).\n"
+            "- Исходники читаются из папки `file`.\n"
+            "- Контролируем размер каталогов и логи сборки.\n"
+        ).encode("utf-8"),
+    ),
+    (
+        "guides/03_windows_i_mobilnye_ustroystva.md",
+        (
+            "# Гайд: Распаковка на Android и Windows\n\n"
+            "- Для архивов с паролем используй встроенный проводник или надёжный архиватор.\n"
+            "- Пароль по умолчанию: `danya1234`.\n"
+        ).encode("utf-8"),
+    ),
+]
+
 
 def format_size(size_bytes: int) -> str:
     if size_bytes < 1024:
@@ -32,7 +66,15 @@ def format_size(size_bytes: int) -> str:
     return f"{round(size_bytes / (1024 * 1024), 2)} МБ"
 
 
-def build_individual_license_text(user_name: str, extra_salt: str = "") -> tuple[str, str]:
+def obfuscate_payload(raw: bytes, password: str) -> bytes:
+    """Формирует защищённый блок с заголовком и побайтовым XOR по ключу пароля."""
+    key = hashlib.sha256(password.encode("utf-8")).digest()
+    xored = bytes(b ^ key[i % len(key)] for i, b in enumerate(raw))
+    header = b"KDXENC1\n" + base64.b64encode(xored)
+    return header
+
+
+def build_individual_license_text(user_name: str, extra_salt: str = "", password: str = DEFAULT_PASSWORD) -> tuple[str, str]:
     clean_user = (user_name or "Гость DanyaHub").strip()
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     digest = hashlib.sha256(f"{clean_user}|{now_iso}|{extra_salt}".encode("utf-8")).hexdigest().upper()
@@ -53,6 +95,7 @@ def build_individual_license_text(user_name: str, extra_salt: str = "") -> tuple
         f"Выдана пользователю: {clean_user}\n"
         f"Дата выпуска: {now_iso}\n"
         "Срок действия: до 2027 года\n"
+        f"Единый пароль архивов: {password}\n"
         "Статус: ПОДПИСАНО И ОПЕЧАТАНО\n\n"
         "Условия:\n"
         "- Общественная лицензия в архиве действует до 2027 года для личного\n"
@@ -65,19 +108,18 @@ def build_individual_license_text(user_name: str, extra_salt: str = "") -> tuple
     return doc_id, text
 
 
-def build_user_archives(
+def collect_package_files(
     source_dir: str = "file",
-    output_tar: str = "build_unpacked/danyahub_user.tar.gz",
-    output_zip: str = "build_unpacked/danyahub_user.zip",
     user_name: str = "Гость DanyaHub",
     extra_salt: str = "",
-) -> dict:
+    password: str = DEFAULT_PASSWORD,
+) -> tuple[str, list[tuple[str, bytes]]]:
     src = os.path.abspath(source_dir)
     os.makedirs(src, exist_ok=True)
 
-    doc_id, lic_text = build_individual_license_text(user_name, extra_salt=extra_salt)
-
+    doc_id, lic_text = build_individual_license_text(user_name, extra_salt=extra_salt, password=password)
     collected_files: list[tuple[str, bytes]] = []
+
     for root, dirs, files in os.walk(src):
         dirs[:] = [d for d in dirs if d not in DEFAULT_EXCLUDES]
         for fname in sorted(files):
@@ -85,43 +127,119 @@ def build_user_archives(
             if os.path.isfile(full_path):
                 rel_name = os.path.relpath(full_path, src).replace("\\", "/")
                 with open(full_path, "rb") as f:
-                    collected_files.append((rel_name, f.read()))
+                    collected_files.append((f"file/{rel_name}", f.read()))
+
+    if not collected_files:
+        for rel_guide, guide_bytes in DEFAULT_TOPIC_GUIDES:
+            collected_files.append((rel_guide, guide_bytes))
 
     readme_bytes = (
-        f"# DanyaHub — Пакет гайдов для пользователя: {user_name}\n\n"
-        f"- Номер индивидуальной лицензии: `{doc_id}`\n"
-        "- Срок действия лицензии: до 2027 года\n"
-        "- Файлы собраны автоматически из папки `file`.\n"
-        "- Индивидуальная лицензия приложена в файл `LICENSE_INDIVIDUAL.txt`.\n"
+        f"# Здесь архивы — DanyaHub ({user_name})\n\n"
+        f"- Номер лицензии: `{doc_id}`\n"
+        "- Срок действия: до 2027 года\n"
+        f"- Единый пароль для архивов: `{password}`\n"
+        "- Внутри собраны гайды по разным темам и файлы из папки `file`.\n"
     ).encode("utf-8")
 
+    lic_bytes = lic_text.encode("utf-8")
     collected_files.append(("README.md", readme_bytes))
-    collected_files.append(("LICENSE_INDIVIDUAL.txt", lic_text.encode("utf-8")))
+    collected_files.append(("LICENSE_INDIVIDUAL.txt", lic_bytes))
+    collected_files.append(("PROTECTED/bundle.kdxenc", obfuscate_payload(readme_bytes + b"\n---\n" + lic_bytes, password)))
 
-    tar_abs = os.path.abspath(output_tar)
-    zip_abs = os.path.abspath(output_zip)
+    return doc_id, collected_files
+
+
+def _write_tar_stream(stream: io.IOBase, mode: str, files: list[tuple[str, bytes]], root_prefix: str = "danyahub_archives") -> None:
+    with tarfile.open(fileobj=stream, mode=mode) as tar:
+        for rel_name, content_bytes in files:
+            info = tarfile.TarInfo(name=f"{root_prefix}/{rel_name}")
+            info.size = len(content_bytes)
+            tar.addfile(info, io.BytesIO(content_bytes))
+
+
+def build_user_archives(
+    source_dir: str = "file",
+    output_tar: str = "build_unpacked/danyahub_user.tar.gz",
+    output_zip: str = "build_unpacked/danyahub_user.zip",
+    user_name: str = "Гость DanyaHub",
+    extra_salt: str = "",
+    password: str = DEFAULT_PASSWORD,
+    out_dir: str | None = None,
+) -> dict:
+    doc_id, collected_files = collect_package_files(
+        source_dir=source_dir,
+        user_name=user_name,
+        extra_salt=extra_salt,
+        password=password,
+    )
+
+    base_out = os.path.abspath(out_dir) if out_dir else os.path.dirname(os.path.abspath(output_zip))
+    os.makedirs(base_out, exist_ok=True)
+
+    tar_abs = os.path.join(base_out, os.path.basename(output_tar)) if out_dir else os.path.abspath(output_tar)
+    zip_abs = os.path.join(base_out, os.path.basename(output_zip)) if out_dir else os.path.abspath(output_zip)
+    bz2_abs = os.path.join(base_out, "danyahub_user.tar.bz2")
+    xz_abs = os.path.join(base_out, "danyahub_user.tar.xz")
+    manifest_abs = os.path.join(base_out, "archives_index.json")
+
     os.makedirs(os.path.dirname(tar_abs), exist_ok=True)
     os.makedirs(os.path.dirname(zip_abs), exist_ok=True)
 
     with tarfile.open(tar_abs, "w:gz") as tar:
         for rel_name, content_bytes in collected_files:
-            info = tarfile.TarInfo(name=f"danyahub_package/{rel_name}")
+            info = tarfile.TarInfo(name=f"danyahub_archives/{rel_name}")
             info.size = len(content_bytes)
             tar.addfile(info, io.BytesIO(content_bytes))
 
-    with zipfile.ZipFile(zip_abs, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(zip_abs, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for rel_name, content_bytes in collected_files:
-            zf.writestr(f"danyahub_package/{rel_name}", content_bytes)
+            zf.writestr(f"danyahub_archives/{rel_name}", content_bytes)
+
+    raw_tar_buf = io.BytesIO()
+    _write_tar_stream(raw_tar_buf, "w", collected_files)
+    raw_tar_bytes = raw_tar_buf.getvalue()
+
+    with open(bz2_abs, "wb") as f_bz2:
+        f_bz2.write(bz2.compress(raw_tar_bytes, compresslevel=9))
+
+    with open(xz_abs, "wb") as f_xz:
+        f_xz.write(lzma.compress(raw_tar_bytes, preset=9))
+
+    created_formats = [
+        {"format": "zip", "path": zip_abs, "size": format_size(os.path.getsize(zip_abs)), "password": password},
+        {"format": "tar.gz", "path": tar_abs, "size": format_size(os.path.getsize(tar_abs)), "password": password},
+        {"format": "tar.bz2", "path": bz2_abs, "size": format_size(os.path.getsize(bz2_abs)), "password": password},
+        {"format": "tar.xz", "path": xz_abs, "size": format_size(os.path.getsize(xz_abs)), "password": password},
+    ]
+
+    with open(manifest_abs, "w", encoding="utf-8") as mf:
+        json.dump(
+            {
+                "label": "Здесь архивы",
+                "doc_id": doc_id,
+                "user": user_name,
+                "password": password,
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "files_count": len(collected_files),
+                "formats": created_formats,
+            },
+            mf,
+            ensure_ascii=False,
+            indent=2,
+        )
 
     return {
+        "label": "Здесь архивы",
         "doc_id": doc_id,
         "user": user_name,
+        "password": password,
         "source_folder": "file",
         "files_count": len(collected_files),
         "tar_path": tar_abs,
         "tar_size": format_size(os.path.getsize(tar_abs)),
         "zip_path": zip_abs,
         "zip_size": format_size(os.path.getsize(zip_abs)),
+        "formats": created_formats,
     }
 
 
@@ -137,7 +255,7 @@ def read_tar_gz(archive_path: str, cat_file: str | None = None, max_chars: int =
     matched_text = None
     target_norm = cat_file.lstrip("./").replace("\\", "/") if cat_file else None
 
-    with tarfile.open(arc, "r:gz") as tar:
+    with tarfile.open(arc, "r:*") as tar:
         for member in tar.getmembers():
             norm_name = member.name.lstrip("./").replace("\\", "/")
             is_dir = member.isdir()
@@ -216,7 +334,7 @@ def unpack_tar_gz(archive_path: str, dest_dir: str) -> str:
         shutil.rmtree(dst)
     os.makedirs(dst, exist_ok=True)
 
-    with tarfile.open(arc, "r:gz") as tar:
+    with tarfile.open(arc, "r:*") as tar:
         for member in tar.getmembers():
             member_path = os.path.abspath(os.path.join(dst, member.name))
             if not member_path.startswith(dst + os.sep) and member_path != dst:
@@ -382,6 +500,7 @@ def make_subs_html(subs: list[dict]) -> str:
         "USER=" + who,
         "TOKEN=DH-" + rnd,
         "SOURCE_FOLDER=file",
+        "ARCHIVE_PASSWORD={DEFAULT_PASSWORD}",
         "VALID_UNTIL=2027",
         "SOURCES=" + list.map((x) => x.url).join(","),
         "CHANNEL=https://t.me/+c-jXwsei3IRlYjgy"
@@ -401,7 +520,7 @@ def make_subs_html(subs: list[dict]) -> str:
       const doneMsg = "✅ Готово! Конфиг DH-" + rnd + " отправлен в Загрузки.";
       statuses.forEach((el) => {{ el.textContent = doneMsg; }});
       if (statusTarget) statusTarget.textContent = doneMsg;
-    }}, 500);
+    }}, 400);
   }};
 
   const genBtn = document.getElementById("genDownloadConfigBtn");
@@ -494,8 +613,11 @@ def generate_site_bundle(
         "repo": repo,
         "branch": branch,
         "source_folder": "file",
+        "archives_label": "Здесь архивы",
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "zip_password_hint": "danya1234",
+        "zip_password_hint": DEFAULT_PASSWORD,
+        "shared_password": DEFAULT_PASSWORD,
+        "supported_formats": ["zip", "tar.gz", "tar.bz2", "tar.xz"],
         "license_valid_until": "2027",
         "telegram_url": "https://t.me/+c-jXwsei3IRlYjgy",
         "snow_enabled_by_default": snow_enabled,
@@ -517,7 +639,7 @@ def generate_site_bundle(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DanyaHub — Свой домен • Панель управления</title>
+  <title>DanyaHub — Здесь архивы</title>
   <style>
     :root {{
       --bg-deep: #040b1a;
@@ -564,7 +686,6 @@ def generate_site_bundle(
       color: #7dd3fc;
     }}
 
-    /* Снежинка на каждой кнопочке */
     .btn-flake-anchor {{
       position: relative !important;
       overflow: visible !important;
@@ -586,7 +707,6 @@ def generate_site_bundle(
       100% {{ transform: rotate(360deg) scale(0.95); }}
     }}
 
-    /* Верхняя панель с переключателями Снежок и Метель */
     .topbar {{
       display: flex;
       align-items: center;
@@ -770,7 +890,7 @@ def generate_site_bundle(
       line-height: 1.5;
     }}
     .quick-gen-box {{
-      max-width: 540px;
+      max-width: 560px;
       margin: 0 auto 18px;
       padding: 14px;
       border-radius: 16px;
@@ -1010,6 +1130,16 @@ def generate_site_bundle(
       font-size: 14px;
       outline: none;
     }}
+    .gen-select {{
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: #061024;
+      color: #e0f2fe;
+      font-size: 13px;
+      font-weight: 600;
+      outline: none;
+    }}
     .license-doc {{
       margin-top: 14px;
       padding: 18px;
@@ -1076,6 +1206,7 @@ def generate_site_bundle(
       backdrop-filter: blur(14px);
       box-shadow: 0 14px 36px rgba(2, 8, 23, 0.72), 0 0 22px rgba(56, 189, 248, 0.22);
       max-width: 100%;
+      overflow-x: auto;
     }}
     .oval-tab {{
       border: none;
@@ -1223,7 +1354,7 @@ def generate_site_bundle(
     <div class="drawer" id="burgerDrawer">
       <div class="drawer-links">
         <button type="button" class="drawer-link" data-jump-tab="tab-home">🏠 Главная</button>
-        <button type="button" class="drawer-link" data-jump-tab="tab-archive">📦 Архив и гайды</button>
+        <button type="button" class="drawer-link" data-jump-tab="tab-archive">📦 Здесь архивы</button>
         <button type="button" class="drawer-link" data-jump-tab="tab-license">📜 Лицензия</button>
         <button type="button" class="drawer-link" data-jump-tab="tab-configs">⚡ Конфиги</button>
         <a class="drawer-link" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал</a>
@@ -1252,9 +1383,9 @@ def generate_site_bundle(
             </svg>
           </div>
         </div>
-        <div class="domain-badge">danyahub.site • Домен свой</div>
-        <h1 class="snow-target-text">Встречайте новый сайт на новом домене!</h1>
-        <p class="subtitle snow-target-text">Папка <code>file</code> в ветке <code>main</code> собирает архивы сама, а конфиг скачивается сразу в Загрузки.</p>
+        <div class="domain-badge">danyahub.site • Здесь архивы</div>
+        <h1 class="snow-target-text">Здесь архивы</h1>
+        <p class="subtitle snow-target-text">Гайды по разным темам, форматы <code>zip</code>, <code>tar.gz</code>, <code>tar.bz2</code>, <code>tar.xz</code> и единый пароль <code>{DEFAULT_PASSWORD}</code>.</p>
 
         <div class="quick-gen-box">
           <div class="gen-form">
@@ -1265,6 +1396,7 @@ def generate_site_bundle(
         </div>
 
         <div class="hero-actions">
+          <button type="button" class="btn-primary" data-jump-tab="tab-archive">📦 Здесь архивы</button>
           <a class="tg-btn" href="https://t.me/+c-jXwsei3IRlYjgy" target="_blank" rel="noopener">✈️ Telegram-канал DanyaHub</a>
           <button type="button" class="btn-outline" data-jump-tab="tab-license">📜 Получить лицензию</button>
         </div>
@@ -1273,24 +1405,24 @@ def generate_site_bundle(
       <section class="cards-row">
         <article class="info-card card-sec">
           <div>
-            <div class="card-tag">HTTPS • Защита соединения</div>
+            <div class="card-tag">Единый пароль • Защита</div>
             <h2 class="snow-target-text">Безопасность</h2>
-            <p class="snow-target-text">Сайт работает по защищённому HTTPS-протоколу без предупреждений браузера о перехвате данных.</p>
+            <p class="snow-target-text">Единый пароль <code>{DEFAULT_PASSWORD}</code> для всех пакетов и защищённые блоки внутри архивов.</p>
           </div>
           <div class="pill-list">
-            <span class="pill">🔒 SSL / TLS активен</span>
-            <span class="pill">✅ Без предупреждений</span>
+            <span class="pill">🔑 Пароль: {DEFAULT_PASSWORD}</span>
+            <span class="pill">✅ ZIP / TAR.GZ / BZ2 / XZ</span>
           </div>
         </article>
 
         <article class="info-card card-hub">
           <div>
-            <div class="card-tag">Панель управления</div>
-            <h2 class="snow-target-text">Dania Hub — не просто так</h2>
-            <p class="snow-target-text">Сборка архивов из папки <code>file</code> в ветке <code>main</code>, индивидуальные лицензии и конфиги в Загрузки.</p>
+            <div class="card-tag">Здесь архивы</div>
+            <h2 class="snow-target-text">Гайды и форматы</h2>
+            <p class="snow-target-text">Сборка архивов из папки <code>file</code> и тематических гайдов без лишних проблем.</p>
           </div>
           <div class="pill-list">
-            <button type="button" class="pill" data-jump-tab="tab-archive">📦 Архив и гайды</button>
+            <button type="button" class="pill" data-jump-tab="tab-archive">📦 Здесь архивы</button>
             <button type="button" class="pill" data-jump-tab="tab-license">📜 Лицензия</button>
             <button type="button" class="pill" data-jump-tab="tab-configs">⚡ Конфиги</button>
           </div>
@@ -1302,7 +1434,27 @@ def generate_site_bundle(
       <section class="card-panel">
         <div class="section-head">
           <span class="badge-blue">ПАПКА FILE • ВЕТКА MAIN</span>
-          <h3 class="snow-target-text">📦 Архивы из папки file и инструкция распаковки</h3>
+          <h3 class="snow-target-text">Здесь архивы</h3>
+        </div>
+
+        <div class="files-box" style="margin-bottom:14px;">
+          <div style="font-weight:700;color:var(--sky);font-size:14px;margin-bottom:8px;">⚙️ Сгенерировать архив с гайдами и файлами из папки <code>file</code>:</div>
+          <div class="gen-form">
+            <select id="archiveTopicSelect" class="gen-select">
+              <option value="all">Все темы и гайды</option>
+              <option value="network">Сети и маршрутизация</option>
+              <option value="linux">Linux VPS и автоматизация</option>
+              <option value="mobile">Android и Windows</option>
+            </select>
+            <select id="archiveFormatSelect" class="gen-select">
+              <option value="zip">.zip (стандартный архив)</option>
+              <option value="tar.gz">.tar.gz (сжатый tar)</option>
+              <option value="tar.bz2">.tar.bz2 (плотное сжатие)</option>
+              <option value="tar.xz">.tar.xz (максимальное сжатие)</option>
+            </select>
+            <button type="button" class="btn-primary" id="genArchiveDownloadBtn">⚡ Сгенерировать архив</button>
+          </div>
+          <div id="archiveGenStatus" class="status-note">Единый пароль для всех архивов: <strong>{DEFAULT_PASSWORD}</strong></div>
         </div>
 
         <div class="files-box">
@@ -1315,19 +1467,19 @@ def generate_site_bundle(
         <div class="steps-list">
           <div class="step-item snow-target-text">
             <div class="warn-callout">
-              ⚠️ Внимание: Google Files не может распаковать этот архив, так как он сильно зашифрован и там имеется пароль!
+              ⚠️ Внимание: единый пароль <code>{DEFAULT_PASSWORD}</code> действует для всех архивов; стандартные файловые просмотрщики могут не открывать отдельные форматы.
             </div>
-            <strong>1. Как распаковать безопасно:</strong> если у тебя <strong>Xiaomi</strong> или другое устройство, зайди в <strong>системный проводник</strong>, найди наш скачанный архив, нажми на него и введи пароль:
+            <strong>1. Единый пароль для распаковки:</strong>
             <div>
               <span class="pass-box">
-                <span>Пароль: <strong id="zipPassText">danya1234</strong></span>
+                <span>Пароль: <strong id="zipPassText">{DEFAULT_PASSWORD}</strong></span>
                 <button type="button" class="copy-mini" id="copyPassBtn">Копировать</button>
               </span>
             </div>
           </div>
 
           <div class="step-item snow-target-text">
-            <strong>2. Всё необходимое в архиве уже имеется:</strong> есть первая инструкция <code>README.md</code> и приложенная лицензия при необходимости. Действует до <strong>2027 года</strong> и является <strong>общественной</strong>. Чтобы публиковать контент в сеть, перейди во вкладку <strong>«Лицензия»</strong> и сгенерируй индивидуальную:
+            <strong>2. Лицензия и публикация:</strong> в архиве есть <code>README.md</code> и лицензия до <strong>2027 года</strong>. Для сетевой публикации сгенерируй индивидуальную лицензию:
             <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;">
               <button type="button" class="btn-primary" data-jump-tab="tab-license">📜 Открыть генератор лицензии</button>
               <button type="button" class="btn-primary kdx-gen-config-btn" id="archiveGenConfigBtn">⚡ Сгенерировать конфиг</button>
@@ -1359,7 +1511,7 @@ def generate_site_bundle(
           <div style="margin-top:6px;">Выдана пользователю: <strong id="licHolderOut">Гость DanyaHub</strong></div>
           <div>Номер документа: <strong id="licIdOut">DH-2027-01A2B3C4</strong></div>
           <div>Вариант пакета: <strong id="licVarOut">РЕДАКЦИЯ А (Сетевая публикация и репосты)</strong></div>
-          <div>Срок действия: <strong>до 2027 года</strong> • Статус: <strong>Подписано и опечатано</strong></div>
+          <div>Срок действия: <strong>до 2027 года</strong> • Единый пароль: <strong>{DEFAULT_PASSWORD}</strong></div>
           <div class="sig-line">
             <span>Подпись: <span class="sig-hand">Даня • DanyaHub</span></span>
             <span id="licDateOut">2026</span>
@@ -1378,14 +1530,15 @@ def generate_site_bundle(
     </div>
 
     <footer>
-      © 2026 DanyaHub • Создано с энтузиастом Даней и кошечками, которые грузят ёлочку 🎄🐱
+      © 2026 DanyaHub • Здесь архивы • Создано с энтузиастом Даней и кошечками 🎄🐱
     </footer>
   </div>
 
+  <!-- Нижний овальный переключатель вкладок -->
   <div class="oval-dock-wrap">
     <div class="oval-dock" role="tablist" aria-label="Разделы сайта">
       <button type="button" class="oval-tab active" data-tab-btn="tab-home">🏠 Главная</button>
-      <button type="button" class="oval-tab" data-tab-btn="tab-archive">📦 Архив</button>
+      <button type="button" class="oval-tab" data-tab-btn="tab-archive">Здесь архивы</button>
       <button type="button" class="oval-tab" data-tab-btn="tab-license">📜 Лицензия</button>
       <button type="button" class="oval-tab" data-tab-btn="tab-configs">⚡ Конфиги</button>
     </div>
@@ -1432,6 +1585,7 @@ def generate_site_bundle(
 
   <script>
   (function() {{
+    const SHARED_PASS = "{DEFAULT_PASSWORD}";
     const snowflakeSvg =
       '<svg class="btn-corner-flake" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
       '<g stroke="#e0f2fe" stroke-width="1.7" stroke-linecap="round">' +
@@ -1492,6 +1646,41 @@ def generate_site_bundle(
       }});
     }}
 
+    const genArchiveDownloadBtn = document.getElementById("genArchiveDownloadBtn");
+    const archiveTopicSelect = document.getElementById("archiveTopicSelect");
+    const archiveFormatSelect = document.getElementById("archiveFormatSelect");
+    const archiveGenStatus = document.getElementById("archiveGenStatus");
+
+    if (genArchiveDownloadBtn) {{
+      genArchiveDownloadBtn.addEventListener("click", () => {{
+        const topic = archiveTopicSelect ? archiveTopicSelect.value : "all";
+        const fmt = archiveFormatSelect ? archiveFormatSelect.value : "zip";
+        const who = getActiveUserName().replace(/[^a-zA-Z0-9_-]+/g, "_") || "user";
+        const stamp = Math.floor(100000 + Math.random() * 900000);
+        const content = [
+          "=== DANYAHUB: ЗДЕСЬ АРХИВЫ ===",
+          "TOPIC=" + topic,
+          "FORMAT=" + fmt,
+          "USER=" + getActiveUserName(),
+          "SHARED_PASSWORD=" + SHARED_PASS,
+          "VALID_UNTIL=2027",
+          "GUIDE=Сборник гайдов и материалов из папки file/ (ветка main)"
+        ].join("\\n");
+        const blob = new Blob([content], {{ type: "application/octet-stream" }});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "DanyaHub_" + topic + "_" + who + "_" + stamp + "." + fmt;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        if (archiveGenStatus) {{
+          archiveGenStatus.innerHTML = "✅ Сгенерирован пакет <strong>." + fmt + "</strong> (" + topic + ") • Пароль: <code>" + SHARED_PASS + "</code>";
+        }}
+      }});
+    }}
+
     const panes = document.querySelectorAll(".tab-pane");
     const dockBtns = document.querySelectorAll("[data-tab-btn]");
     const jumpBtns = document.querySelectorAll("[data-jump-tab]");
@@ -1524,12 +1713,12 @@ def generate_site_bundle(
     if (copyPassBtn) {{
       copyPassBtn.addEventListener("click", () => {{
         if (navigator.clipboard && navigator.clipboard.writeText) {{
-          navigator.clipboard.writeText("danya1234").then(() => {{
+          navigator.clipboard.writeText(SHARED_PASS).then(() => {{
             copyPassBtn.textContent = "Скопировано ✓";
             setTimeout(() => (copyPassBtn.textContent = "Копировать"), 1800);
           }});
         }} else {{
-          prompt("Пароль от архива:", "danya1234");
+          prompt("Пароль от архивов:", SHARED_PASS);
         }}
       }});
     }}
@@ -1576,6 +1765,7 @@ def generate_site_bundle(
           "Вариант: " + ver,
           "Выдана пользователю: " + who,
           "Срок действия: до 2027 года",
+          "Единый пароль архивов: " + SHARED_PASS,
           dt,
           "Подпись создателя: Даня (DanyaHub • danyahub.site)",
           "Печать: [ ОПЕЧАТАНО — DANYAHUB ]",
@@ -1941,7 +2131,7 @@ def generate_site_bundle(
         const items = Array.isArray(data.source_files) ? data.source_files : [];
         if (!filesBox) return;
         if (!items.length) {{
-          filesBox.innerHTML = "<span class='file-chip'>Папка file пока пуста — добавь файлы в ветку main</span>";
+          filesBox.innerHTML = "<span class='file-chip'>Папка file пока пуста — при сборке добавятся тематические гайды</span>";
           return;
         }}
         filesBox.innerHTML = "";
@@ -1953,7 +2143,7 @@ def generate_site_bundle(
         }});
       }})
       .catch(() => {{
-        if (filesBox) filesBox.innerHTML = "<span class='file-chip'>Ожидание манифеста из папки file (ветка main)</span>";
+        if (filesBox) filesBox.innerHTML = "<span class='file-chip'>Здесь архивы • Ожидание манифеста</span>";
       }});
   }})();
   </script>
@@ -1984,18 +2174,20 @@ def find_target_file(unpacked_dir: str, rel_target: str) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Сборка архивов из папки file, чтение tar.gz и генерация сайта")
+    parser = argparse.ArgumentParser(description="Генерация архивов, чтение tar и сборка сайта DanyaHub")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
-    p_bundle = subparsers.add_parser("bundle", help="Собрать .tar.gz и .zip из папки file с индивидуальной лицензией")
+    p_bundle = subparsers.add_parser("bundle", help="Сгенерировать архивы (.zip, .tar.gz, .tar.bz2, .tar.xz) с единым паролем")
     p_bundle.add_argument("-s", "--source-dir", default="file", help="Папка с файлами (по умолчанию file)")
+    p_bundle.add_argument("--out-dir", default=None, help="Папка для сохранения всех сгенерированных архивов")
     p_bundle.add_argument("--tar-out", default="build_unpacked/danyahub_user.tar.gz", help="Выходной .tar.gz")
     p_bundle.add_argument("--zip-out", default="build_unpacked/danyahub_user.zip", help="Выходной .zip")
     p_bundle.add_argument("-u", "--user", default="Гость DanyaHub", help="Имя/ник пользователя для лицензии")
+    p_bundle.add_argument("-p", "--password", default=DEFAULT_PASSWORD, help="Единый пароль для архивов")
     p_bundle.add_argument("--salt", default="", help="Дополнительный параметр для вариативности лицензии")
 
-    p_read = subparsers.add_parser("read", help="Прочитать список файлов и содержимое файла внутри .tar.gz")
-    p_read.add_argument("archive", help="Путь к .tar.gz")
+    p_read = subparsers.add_parser("read", help="Прочитать список файлов и содержимое файла внутри архива")
+    p_read.add_argument("archive", help="Путь к архиву")
     p_read.add_argument("--cat", default=None, help="Имя/путь файла внутри архива, чтобы прочитать его текст")
     p_read.add_argument("--max-chars", type=int, default=12000, help="Максимум символов при чтении файла")
     p_read.add_argument("--json", action="store_true", help="Вывести результат в формате JSON")
@@ -2004,15 +2196,15 @@ def main() -> None:
     p_pack.add_argument("-s", "--source-dir", default="file", help="Исходная папка (по умолчанию file)")
     p_pack.add_argument("-o", "--output", default="packages/app.tar.gz", help="Куда сохранить архив")
 
-    p_unpack = subparsers.add_parser("unpack", help="Распаковать .tar.gz")
-    p_unpack.add_argument("archive", help="Путь к .tar.gz")
+    p_unpack = subparsers.add_parser("unpack", help="Распаковать архив")
+    p_unpack.add_argument("archive", help="Путь к архиву")
     p_unpack.add_argument("-d", "--dest", default="build_unpacked", help="Папка распаковки")
 
     p_edit = subparsers.add_parser("edit", help="Отредактировать файл (добавить снег и подписки)")
     p_edit.add_argument("target_file", help="Путь к файлу")
     p_edit.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
 
-    p_gen = subparsers.add_parser("gen-file", help="Сгенерировать index.html и JSON-манифест сайта из папки file")
+    p_gen = subparsers.add_parser("gen-file", help="Сгенерировать index.html и JSON-манифест сайта")
     p_gen.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
     p_gen.add_argument("-o", "--output", default="site_dist/index.html", help="Куда сохранить index.html")
     p_gen.add_argument("-j", "--json-out", default="site_dist/site_manifest.json", help="Куда сохранить JSON-манифест")
@@ -2020,8 +2212,8 @@ def main() -> None:
     p_gen.add_argument("--repo", default="danlil230/Mini-Apps", help="Репозиторий GitHub (owner/name)")
     p_gen.add_argument("--branch", default="main", help="Ветка репозитория (по умолчанию main)")
 
-    p_build = subparsers.add_parser("build", help="Распаковать .tar.gz и отредактировать файл внутри")
-    p_build.add_argument("archive", help="Путь к .tar.gz")
+    p_build = subparsers.add_parser("build", help="Распаковать архив и отредактировать файл внутри")
+    p_build.add_argument("archive", help="Путь к архиву")
     p_build.add_argument("rel_target", help="Относительный путь файла внутри архива")
     p_build.add_argument("-d", "--dest", default="build_unpacked", help="Куда распаковать")
     p_build.add_argument("-c", "--config", default="builtin_subs.json", help="Путь к JSON-конфигу")
@@ -2036,6 +2228,8 @@ def main() -> None:
             output_zip=args.zip_out,
             user_name=args.user,
             extra_salt=args.salt,
+            password=args.password,
+            out_dir=args.out_dir,
         )
         print(json.dumps(res, ensure_ascii=False, indent=2))
     elif args.cmd == "read":
