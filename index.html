@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b10">
+  <meta name="description" content="NEON DEJOUR ARCHIVE — фирменный архив файлов и приложений.">
+  <title>NEON DEJOUR — Archive</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="ambient ambient-red"></div>
+  <div class="ambient ambient-blue"></div>
+
+  <header class="topbar reveal">
+    <a class="brand" href="#" aria-label="NEON DEJOUR — главная">
+      <span class="brand-mark"><span></span><span></span><span></span></span>
+      <span>NEON <b>DEJOUR</b></span>
+    </a>
+    <a class="repo-link" href="https://github.com/danlil230/Mini-Apps" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.67 0 8.2c0 3.62 2.29 6.69 5.47 7.77.4.08.55-.18.55-.4v-1.42c-2.23.5-2.7-.98-2.7-.98-.36-.95-.9-1.2-.9-1.2-.73-.52.06-.51.06-.51.8.06 1.22.84 1.22.84.72 1.27 1.88.9 2.34.69.07-.54.28-.9.51-1.1-1.78-.21-3.65-.92-3.65-4.08 0-.9.31-1.63.82-2.2-.08-.21-.36-1.04.08-2.17 0 0 .67-.22 2.2.84A7.4 7.4 0 0 1 8 4.99c.68 0 1.36.1 2 .29 1.53-1.06 2.2-.84 2.2-.84.44 1.13.16 1.96.08 2.17.51.57.82 1.3.82 2.2 0 3.17-1.87 3.86-3.66 4.07.29.26.55.76.55 1.53v2.26c0 .22.15.48.55.4A8.2 8.2 0 0 0 16 8.2C16 3.67 12.42 0 8 0Z"/></svg>
+      Репозиторий
+    </a>
+  </header>
+
+  <main>
+    <section class="hero reveal">
+      <div class="eyebrow"><span class="live-dot"></span> ЦЕНТР АРХИВОВ</div>
+      <h1>NEON <span>DEJOUR</span><br><em>ARCHIVE</em></h1>
+      <p class="hero-copy">Все нужные файлы — в одном месте.</p>
+    </section>
+
+    <section class="scanner-panel reveal" aria-live="polite">
+      <div class="scanner-head">
+        <span class="section-kicker">GITHUB CONTENT SCAN</span>
+        <span class="scan-state" id="scanState">ПОДКЛЮЧЕНИЕ</span>
+      </div>
+      <div class="loader-wrap" id="loaderWrap">
+        <div class="github-spinner" aria-label="Загрузка"></div>
+        <div class="loader-caption" id="loaderCaption">Загружаем список файлов GitHub…</div>
+      </div>
+      <div class="scan-result" id="scanResult" hidden>
+        <div class="result-icon" id="resultIcon">✓</div>
+        <div>
+          <h2 id="resultTitle">Архивы найдены</h2>
+          <p id="resultText">Найдено файлов: 0</p>
+        </div>
+      </div>
+      <div class="scan-error" id="scanError" hidden></div>
+    </section>
+
+    <section class="files-section reveal">
+      <div class="section-heading">
+        <div>
+          <span class="section-kicker">ДОСТУПНЫЕ ФАЙЛЫ</span>
+          <h2>Архивная полка</h2>
+        </div>
+        <span class="file-count" id="fileCount">0 файлов</span>
+      </div>
+      <div class="file-list" id="fileList">
+        <div class="empty-state">Ожидаем завершения сканирования…</div>
+      </div>
+      <p class="download-note">Внимание: скачивание с GitHub может временно замедляться. Скорость загрузки зависит от доступности GitHub и вашего подключения.</p>
+    </section>
+
+    <section class="about-card reveal">
+      <span class="section-kicker">NEON DEJOUR / FILE HUB</span>
+      <h2>Просто. Быстро. По делу.</h2>
+      <p>Сайт автоматически проверяет публичный репозиторий и показывает найденные архивы. Новые файлы появятся здесь после добавления в GitHub.</p>
+    </section>
+  </main>
+
+  <footer class="footer reveal">
+    <div class="footer-brand">NEON <b>DEJOUR</b></div>
+    <p>© <span id="year"></span> NEON DEJOUR ARCHIVE</p>
+    <p class="certificate-joke">Шутка: «лицензия на сайт действует до марта». На деле HTTPS-сертификат GitHub Pages обслуживается автоматически — на HTTP переезжать не будем.</p>
+    <a href="https://github.com/danlil230/Mini-Apps" target="_blank" rel="noopener">Исходный репозиторий на GitHub ↗</a>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
