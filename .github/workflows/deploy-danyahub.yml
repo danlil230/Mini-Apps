@@ -1,4 +1,4 @@
-name: Build and publish archive
+name: Build and deploy DanyaHub Archive
 
 on:
   push:
@@ -19,26 +19,27 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout main
         uses: actions/checkout@v4
-
-      - name: Build archives.json
-        run: python3 scripts/generate_index.py
-
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Generate archive catalog and instructions
+        run: python scripts/generate_catalog.py
       - name: Prepare website
         run: |
           mkdir -p _site
-          cp index.html style.css app.js archives.json _site/
+          cp index.html style.css app.js archives.json instructions.json _site/
           if [ -f CNAME ]; then cp CNAME _site/CNAME; fi
-
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
-
   deploy:
     environment:
       name: github-pages

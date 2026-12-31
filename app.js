@@ -1,180 +1,30 @@
-const CONFIG = {
-  manifestUrl: "./archives.json",
-  repository: "danlil230/Mini-Apps",
-  branch: "main",
-  allowedExtensions: [".zip", ".7z", ".rar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".apk", ".xapk", ".aab"],
-  cacheKey: "neon-dejour-archive-index-v2",
-  cacheTtlMs: 10 * 60 * 1000
+(()=>{'use strict';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const VERSION='2.1.0',BUILD='2026-12-31';
+let lang='ru',archives=[],catalog={},devClicks=0,dragEnabled=false,dragged=null,snowEnabled=false;
+const dict={
+ru:{navHome:'Главная',navArchives:'Архивы',navGuides:'Инструкции',developers:'Разработчикам',eyebrow:'ТВОЯ ЦИФРОВАЯ БИБЛИОТЕКА',heroTitle:'Всё нужное.<br><em>В одном месте.</em>',heroText:'Файлы, приложения и полезные материалы — аккуратно собраны в твоём личном архиве.',openLibrary:'Открыть библиотеку',readGuide:'Как пользоваться',filesAvailable:'файлов в каталоге',alwaysAvailable:'Доступно онлайн 24/7',archiveTitle:'Твоя библиотека',archiveSubtitle:'Выбирай, ищи и скачивай нужные материалы.',backHome:'На главную',totalFiles:'Всего файлов',totalSize:'Общий размер',fileTypes:'Форматов',searchPlaceholder:'Поиск по названию файла…',format:'Формат',allFormats:'Все форматы',loading:'Загружаем библиотеку…',nothingFound:'Ничего не найдено',tryAnother:'Попробуй изменить запрос или фильтр.',guideTitle:'Инструкции и помощь',guideSubtitle:'Полезная информация о работе с архивом.',loadingGuide:'Загружаем инструкции…',footerText:'Личная библиотека. Просто и удобно.',download:'Скачать',allFiles:'Все файлы',updated:'Обновлено',catalogError:'Не удалось загрузить каталог. Попробуй обновить страницу.',noCatalog:'Каталог пока пуст.',sizeUnknown:'Размер неизвестен'},
+en:{navHome:'Home',navArchives:'Library',navGuides:'Guides',developers:'Developers',eyebrow:'YOUR DIGITAL LIBRARY',heroTitle:'Everything you need.<br><em>In one place.</em>',heroText:'Files, apps and useful resources — neatly collected in your personal archive.',openLibrary:'Open library',readGuide:'How it works',filesAvailable:'files in catalog',alwaysAvailable:'Available online 24/7',archiveTitle:'Your library',archiveSubtitle:'Browse, search and download your files.',backHome:'Back home',totalFiles:'Total files',totalSize:'Total size',fileTypes:'Formats',searchPlaceholder:'Search files by name…',format:'Format',allFormats:'All formats',loading:'Loading library…',nothingFound:'Nothing found',tryAnother:'Try changing your search or filter.',guideTitle:'Guides & help',guideSubtitle:'Useful information about your archive.',loadingGuide:'Loading instructions…',footerText:'Your personal library. Simple and useful.',download:'Download',allFiles:'All files',updated:'Updated',catalogError:'Could not load catalog. Try refreshing the page.',noCatalog:'The catalog is empty for now.',sizeUnknown:'Size unknown'},
+es:{navHome:'Inicio',navArchives:'Biblioteca',navGuides:'Guías',developers:'Desarrolladores',eyebrow:'TU BIBLIOTECA DIGITAL',heroTitle:'Todo lo que necesitas.<br><em>En un solo lugar.</em>',heroText:'Archivos, aplicaciones y recursos útiles — organizados en tu archivo personal.',openLibrary:'Abrir biblioteca',readGuide:'Cómo funciona',filesAvailable:'archivos en catálogo',alwaysAvailable:'Disponible 24/7',archiveTitle:'Tu biblioteca',archiveSubtitle:'Explora, busca y descarga tus archivos.',backHome:'Volver al inicio',totalFiles:'Archivos totales',totalSize:'Tamaño total',fileTypes:'Formatos',searchPlaceholder:'Buscar archivos…',format:'Formato',allFormats:'Todos los formatos',loading:'Cargando biblioteca…',nothingFound:'No se encontraron archivos',tryAnother:'Prueba cambiar la búsqueda o el filtro.',guideTitle:'Guías y ayuda',guideSubtitle:'Información útil sobre tu archivo.',loadingGuide:'Cargando instrucciones…',footerText:'Tu biblioteca personal. Fácil y útil.',download:'Descargar',allFiles:'Todos los archivos',updated:'Actualizado',catalogError:'No se pudo cargar el catálogo. Actualiza la página.',noCatalog:'El catálogo está vacío por ahora.',sizeUnknown:'Tamaño desconocido'}
 };
-
-const translations = {
-  ru: {
-    eyebrow:"ОТКРЫТАЯ БИБЛИОТЕКА ПРОЕКТОВ", subtitle:"Исходники, сборки и полезные файлы — собраны в одном месте.",
-    meta:"ОТКРЫТЫЙ ДОСТУП · ПРЯМОЕ СКАЧИВАНИЕ", panelTitle:"Библиотека файлов", statusLoading:"ЗАГРУЗКА СПИСКА",
-    loadingTitle:"Получаем список архивов", loadingDesc:"Загружаем актуальный индекс файлов.",
-    refresh:"ОБНОВИТЬ СПИСОК", shelfKicker:"КОЛЛЕКЦИЯ", shelfTitle:"Архивная полка",
-    downloadNote:"Файлы скачиваются напрямую из GitHub. Скорость передачи зависит от GitHub и вашего подключения.",
-    footer:"Независимый архив исходных файлов.", found:"СПИСОК ОБНОВЛЁН", foundTitle:"Архивы доступны",
-    foundDesc:n=>`В индексе файлов: ${n}. Можно скачивать.`, empty:"АРХИВ ПУСТ", emptyTitle:"Пока нет архивов",
-    emptyDesc:"В репозитории пока нет файлов в списке. Добавьте архивы в archives.json — они появятся здесь.",
-    error:"ОШИБКА ЗАГРУЗКИ", errorTitle:"Не удалось загрузить список",
-    errorDesc:"Проверьте подключение и доступность archives.json. Попробуйте обновить список.",
-    retry:"ПОВТОРИТЬ", download:"СКАЧАТЬ", file:"ФАЙЛ", files:n=>`${String(n).padStart(2,"0")} FILES`,
-    updated:"ИНДЕКС ОБНОВЛЁН"
-  },
-  en: {
-    eyebrow:"OPEN PROJECT LIBRARY", subtitle:"Source code, builds and useful files — collected in one place.",
-    meta:"OPEN ACCESS · DIRECT DOWNLOAD", panelTitle:"File library", statusLoading:"LOADING INDEX",
-    loadingTitle:"Loading archive list", loadingDesc:"Fetching the latest file index.",
-    refresh:"REFRESH LIST", shelfKicker:"COLLECTION", shelfTitle:"Archive shelf",
-    downloadNote:"Files are downloaded directly from GitHub. Transfer speed depends on GitHub and your connection.",
-    footer:"Independent source archive.", found:"INDEX UPDATED", foundTitle:"Archives available",
-    foundDesc:n=>`${n} file(s) in the index. Ready to download.`, empty:"ARCHIVE EMPTY", emptyTitle:"No archives yet",
-    emptyDesc:"There are no files in the index yet. Add archive entries to archives.json and they will appear here.",
-    error:"LOAD ERROR", errorTitle:"Could not load the list",
-    errorDesc:"Check your connection and whether archives.json is available. Try refreshing the list.",
-    retry:"RETRY", download:"DOWNLOAD", file:"FILE", files:n=>`${String(n).padStart(2,"0")} FILES`,
-    updated:"INDEX UPDATED"
-  },
-  pl: {
-    eyebrow:"OTWARTA BIBLIOTEKA PROJEKTÓW", subtitle:"Źródła, kompilacje i przydatne pliki — wszystko w jednym miejscu.",
-    meta:"OTWARTY DOSTĘP · BEZPOŚREDNIE POBIERANIE", panelTitle:"Biblioteka plików", statusLoading:"WCZYTYWANIE LISTY",
-    loadingTitle:"Wczytywanie listy archiwów", loadingDesc:"Pobieramy aktualny indeks plików.",
-    refresh:"ODŚWIEŻ LISTĘ", shelfKicker:"KOLEKCJA", shelfTitle:"Półka archiwów",
-    downloadNote:"Pliki są pobierane bezpośrednio z GitHub. Szybkość zależy od GitHub i Twojego połączenia.",
-    footer:"Niezależne archiwum plików źródłowych.", found:"INDEKS AKTUALNY", foundTitle:"Archiwa dostępne",
-    foundDesc:n=>`Liczba plików w indeksie: ${n}. Można pobierać.`, empty:"PUSTE ARCHIWUM", emptyTitle:"Brak archiwów",
-    emptyDesc:"Na razie nie ma plików w indeksie. Dodaj wpisy archiwów do archives.json, a pojawią się tutaj.",
-    error:"BŁĄD WCZYTYWANIA", errorTitle:"Nie udało się wczytać listy",
-    errorDesc:"Sprawdź połączenie i dostępność pliku archives.json. Spróbuj ponownie.",
-    retry:"PONÓW", download:"POBIERZ", file:"PLIK", files:n=>`${String(n).padStart(2,"0")} PLIKÓW`,
-    updated:"INDEKS ZAKTUALIZOWANY"
-  }
-};
-
-const $ = id => document.getElementById(id);
-let language = localStorage.getItem("nd-language") || "ru";
-
-function t(key, ...args) {
-  const value = (translations[language] || translations.ru)[key];
-  return typeof value === "function" ? value(...args) : (value ?? key);
-}
-function setLanguage(lang) {
-  language = translations[lang] ? lang : "ru";
-  localStorage.setItem("nd-language", language);
-  document.documentElement.lang = language;
-  $("language").value = language;
-  document.querySelectorAll("[data-i18n]").forEach(el => {
-    const key = el.dataset.i18n;
-    if (t(key)) el.textContent = t(key);
-  });
-  const state = $("scanContent").dataset.state;
-  if (state === "empty") showState("empty");
-  else if (state === "error") showState("error");
-  else if (state === "success") showState("success", Number($("fileCount").dataset.count || 0));
-  else showState("loading");
-  renderFiles(window.archiveFiles || []);
-}
-function showState(state, count = 0) {
-  const box = $("scanContent");
-  box.className = `scan-content ${state}`;
-  box.dataset.state = state;
-  $("spinner").hidden = state !== "loading";
-  const status = $("statusText");
-  const dot = $("statusDot");
-  if (state === "loading") {
-    $("scanTitle").textContent=t("loadingTitle"); $("scanDescription").textContent=t("loadingDesc");
-    status.textContent=t("statusLoading"); dot.style.background="#e5b96b";
-  } else if (state === "success") {
-    $("scanTitle").textContent=t("foundTitle"); $("scanDescription").textContent=t("foundDesc",count);
-    status.textContent=t("found"); dot.style.background="#62d6ae";
-  } else if (state === "empty") {
-    $("scanTitle").textContent=t("emptyTitle"); $("scanDescription").textContent=t("emptyDesc");
-    status.textContent=t("empty"); dot.style.background="#8c96a8";
-  } else {
-    $("scanTitle").textContent=t("errorTitle"); $("scanDescription").textContent=t("errorDesc");
-    status.textContent=t("error"); dot.style.background="#ff7187";
-  }
-}
-function formatSize(bytes) {
-  if (!Number.isFinite(Number(bytes)) || Number(bytes) <= 0) return "SIZE N/A";
-  const units=["B","KB","MB","GB"]; let n=Number(bytes), i=0;
-  while(n>=1024 && i<units.length-1){n/=1024;i++;}
-  return `${n.toFixed(i===0?0:1)} ${units[i]}`;
-}
-function safeDownloadUrl(item) {
-  if (item.url && /^https:\/\/(raw\.githubusercontent\.com|github\.com)\//i.test(item.url)) return item.url;
-  if (!item.path || item.path.startsWith("/") || item.path.split("/").includes("..")) return null;
-  return `https://raw.githubusercontent.com/${CONFIG.repository}/${CONFIG.branch}/${item.path.split("/").map(encodeURIComponent).join("/")}`;
-}
-function renderFiles(items) {
-  const grid=$("fileGrid"); grid.replaceChildren();
-  $("fileCount").textContent=t("files",items.length);
-  $("fileCount").dataset.count=String(items.length);
-  if (!items.length) {
-    const empty=document.createElement("div"); empty.className="empty-card"; empty.textContent=t("emptyDesc"); grid.append(empty); return;
-  }
-  for(const item of items) {
-    const url=safeDownloadUrl(item);
-    if(!url) continue;
-    const card=document.createElement("article"); card.className="file-card";
-    const ext=(item.name||item.path||"FILE").split(".").pop().toUpperCase().slice(0,5);
-    const icon=document.createElement("div"); icon.className="file-icon"; icon.textContent=ext;
-    const info=document.createElement("div"); info.className="file-info";
-    const name=document.createElement("div"); name.className="file-name"; name.textContent=item.name || item.path.split("/").pop();
-    const meta=document.createElement("div"); meta.className="file-meta"; meta.textContent=`${item.category || t("file")} · ${formatSize(item.size)}`;
-    info.append(name,meta);
-    const link=document.createElement("a"); link.className="download-link"; link.href=url; link.textContent=t("download"); link.target="_blank"; link.rel="noopener";
-    card.append(icon,info,link); grid.append(card);
-  }
-}
-async function loadIndex(force=false) {
-  const button=$("refreshButton"); button.disabled=true; showState("loading");
-  try {
-    if(!force) {
-      const cached=localStorage.getItem(CONFIG.cacheKey);
-      if(cached) {
-        const parsed=JSON.parse(cached);
-        if(Date.now()-parsed.time < CONFIG.cacheTtlMs && Array.isArray(parsed.items)) {
-          applyItems(parsed.items); return;
-        }
-      }
-    }
-    const response=await fetch(`${CONFIG.manifestUrl}?v=${Date.now()}`, {cache:"no-store"});
-    if(!response.ok) throw new Error(`HTTP ${response.status}`);
-    const manifest=await response.json();
-    if(!manifest || !Array.isArray(manifest.archives)) throw new Error("Invalid archives.json format");
-    const items=manifest.archives.filter(item => {
-      if(!item || typeof item.path!=="string") return false;
-      const lower=item.path.toLowerCase();
-      return CONFIG.allowedExtensions.some(ext=>lower.endsWith(ext));
-    });
-    localStorage.setItem(CONFIG.cacheKey,JSON.stringify({time:Date.now(),items}));
-    applyItems(items);
-    $("lastUpdated").textContent=`${t("updated")} · ${new Date().toLocaleTimeString()}`;
-  } catch(error) {
-    console.error("Archive index error:",error);
-    const cached=localStorage.getItem(CONFIG.cacheKey);
-    if(cached) {
-      try { const parsed=JSON.parse(cached); if(Array.isArray(parsed.items)){applyItems(parsed.items); $("scanDescription").textContent += " · Cached copy"; return;} } catch {}
-    }
-    window.archiveFiles=[];
-    renderFiles([]);
-    showState("error");
-  } finally { button.disabled=false; }
-}
-function applyItems(items) {
-  window.archiveFiles=items; renderFiles(items);
-  showState(items.length ? "success" : "empty",items.length);
-}
-function setupReveal() {
-  const nodes=document.querySelectorAll(".reveal");
-  if(!("IntersectionObserver" in window)){nodes.forEach(n=>n.classList.add("visible"));return;}
-  const observer=new IntersectionObserver(entries=>{
-    entries.forEach(entry=>{if(entry.isIntersecting) entry.target.classList.add("visible"); else entry.target.classList.remove("visible");});
-  },{threshold:.12});
-  nodes.forEach(n=>observer.observe(n));
-}
-$("language").addEventListener("change",e=>setLanguage(e.target.value));
-$("refreshButton").addEventListener("click",()=>loadIndex(true));
-setLanguage(language); setupReveal(); loadIndex(false);
+const t=k=>dict[lang][k]||dict.ru[k]||k;
+function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function formatSize(n){if(!Number.isFinite(Number(n))||Number(n)<0)return t('sizeUnknown');let v=Number(n),u=['B','KB','MB','GB','TB'],i=0;while(v>=1024&&i<u.length-1){v/=1024;i++;}return (i?v.toFixed(v>=10?1:2):v.toFixed(0))+' '+u[i];}
+function language(next){if(next)lang=next;document.documentElement.lang=lang;$$('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$$('[data-html]').forEach(e=>e.innerHTML=t(e.dataset.html));$$('[data-placeholder]').forEach(e=>e.placeholder=t(e.dataset.placeholder));$$('.lang').forEach(b=>{b.classList.toggle('active',b.dataset.lang===lang);b.setAttribute('aria-pressed',String(b.dataset.lang===lang));});render();}
+function route(){let id=location.hash.slice(1)||'home';if(!['home','archives','instructions'].includes(id))id='home';$$('.screen').forEach(s=>s.classList.toggle('active',s.id===id));$$('.desktop-nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+id));$('#mobileMenu').classList.remove('open');$('#menuToggle').setAttribute('aria-expanded','false');}
+function card(a){const icon=({zip:'▣',rar:'▤','7z':'▧',apk:'◈',xapk:'◈',pdf:'▤',iso:'◉',gz:'▧',jar:'☕'})[a.extension]||'▱';return `<article class="file-card"><div class="file-card-top"><span class="file-icon">${icon}</span><span class="file-type">${escapeHTML((a.extension||'FILE').toUpperCase())}</span></div><h3 title="${escapeHTML(a.name)}">${escapeHTML(a.name)}</h3><div class="file-meta"><span>${formatSize(a.size)}</span><span>·</span><span>${escapeHTML(a.path||'')}</span></div><a class="download-link" href="${escapeHTML(a.download_url)}" download><span>↓</span>${t('download')}</a></article>`;}
+function render(){const q=($('#searchInput')?.value||'').trim().toLowerCase(),f=$('#typeFilter')?.value||'all';const items=archives.filter(a=>(a.name||'').toLowerCase().includes(q)&&(f==='all'||a.extension===f));$('#fileGrid').innerHTML=items.map(card).join('');$('#fileGrid').hidden=!items.length;$('#emptyState').hidden=!!items.length;$('#resultsLabel').textContent=f==='all'?t('allFiles'):f.toUpperCase();$('#heroCount').textContent=archives.length;$('#totalFiles').textContent=archives.length;$('#totalSize').textContent=formatSize(archives.reduce((n,a)=>n+(Number(a.size)||0),0));$('#typeCount').textContent=new Set(archives.map(a=>a.extension).filter(Boolean)).size;}
+async function load(){const grid=$('#fileGrid');grid.hidden=false;$('#emptyState').hidden=true;grid.innerHTML='<div class="loading-state"><div class="loader"></div><span>'+t('loading')+'</span></div>';try{const r=await fetch('archives.json?refresh='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);catalog=await r.json();archives=Array.isArray(catalog.archives)?catalog.archives:[];const select=$('#typeFilter'),keep=select.value;select.innerHTML='<option value="all">'+t('allFormats')+'</option>';[...new Set(archives.map(a=>a.extension).filter(Boolean))].sort().forEach(ext=>{const o=document.createElement('option');o.value=ext;o.textContent=ext.toUpperCase();select.append(o);});select.value=[...select.options].some(o=>o.value===keep)?keep:'all';$('#updatedLabel').textContent=catalog.updated?t('updated')+': '+catalog.updated:'';render();if(!archives.length)$('#emptyState').querySelector('p').textContent=t('noCatalog');}catch(e){grid.innerHTML='<div class="error-state">⚠ '+t('catalogError')+'</div>';$('#heroCount').textContent='0';}}
+async function loadGuide(){try{const r=await fetch('instructions.json',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json(),md=d.markdown||'# '+t('guideTitle');$('#readme').innerHTML=window.DOMPurify&&window.marked?DOMPurify.sanitize(marked.parse(md)):escapeHTML(md).replace(/\n/g,'<br>');}catch{$('#readme').textContent=t('loadingGuide');}}
+function openDev(){ $('#devPanel').classList.add('open');$('#devPanel').setAttribute('aria-hidden','false');$('#devBackdrop').hidden=false; }
+function closeDev(){ $('#devPanel').classList.remove('open');$('#devPanel').setAttribute('aria-hidden','true');$('#devBackdrop').hidden=true; }
+function setSnow(on){snowEnabled=on;const layer=$('#snowLayer');layer.innerHTML='';layer.classList.toggle('active',on);if(on){for(let i=0;i<42;i++){const f=document.createElement('i');f.className='snowflake';f.textContent='❄';f.style.left=(Math.random()*100)+'%';f.style.animationDuration=(7+Math.random()*12)+'s';f.style.animationDelay=(-Math.random()*16)+'s';f.style.fontSize=(8+Math.random()*13)+'px';f.style.opacity=(.25+Math.random()*.55).toFixed(2);layer.append(f);}}localStorage.setItem('dh-snow',String(on));}
+function setCompact(on){document.body.classList.toggle('compact-mode',on);localStorage.setItem('dh-compact',String(on));}
+function enableDrag(on){dragEnabled=on;$$('.stat-card').forEach(el=>{el.draggable=on;el.classList.toggle('draggable',on);});localStorage.setItem('dh-drag',String(on));}
+function restoreTileOrder(){const row=$('#statsRow');const order=JSON.parse(localStorage.getItem('dh-tile-order')||'[]');if(order.length){order.forEach(id=>{const el=row.querySelector('[data-tile="'+id+'"]');if(el)row.append(el);});}}
+function updateTime(){const d=new Date();$('#danilTime').textContent=new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d);}
+$$('.lang').forEach(b=>b.addEventListener('click',()=>language(b.dataset.lang)));$('#searchInput').addEventListener('input',render);$('#typeFilter').addEventListener('change',render);$('#refreshButton').addEventListener('click',load);$('#refreshCatalog').addEventListener('click',()=>{load();loadGuide();closeDev();});$('#menuToggle').addEventListener('click',()=>{const open=$('#mobileMenu').classList.toggle('open');$('#menuToggle').setAttribute('aria-expanded',String(open));});$$('#mobileMenu a').forEach(a=>a.addEventListener('click',()=>$('#mobileMenu').classList.remove('open')));window.addEventListener('hashchange',route);
+$('#devTrigger').addEventListener('click',()=>{devClicks++;if(devClicks>=7){devClicks=0;openDev();}});$('#devClose').addEventListener('click',closeDev);$('#devBackdrop').addEventListener('click',closeDev);document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDev();});
+$('#dragToggle').addEventListener('change',e=>enableDrag(e.target.checked));$('#snowToggle').addEventListener('change',e=>setSnow(e.target.checked));$('#compactToggle').addEventListener('change',e=>setCompact(e.target.checked));$('#resetLayout').addEventListener('click',()=>{localStorage.removeItem('dh-tile-order');localStorage.removeItem('dh-drag');localStorage.removeItem('dh-compact');$('#dragToggle').checked=false;$('#compactToggle').checked=false;enableDrag(false);setCompact(false);restoreTileOrder();});$('#statsRow').addEventListener('dragstart',e=>{const tile=e.target.closest('.stat-card');if(!dragEnabled||!tile)return;dragged=tile;tile.classList.add('dragging');e.dataTransfer.effectAllowed='move';});$('#statsRow').addEventListener('dragover',e=>{if(!dragEnabled||!dragged)return;e.preventDefault();const target=e.target.closest('.stat-card');if(target&&target!==dragged){const r=target.getBoundingClientRect();$('#statsRow').insertBefore(dragged,e.clientX<r.left+r.width/2?target:target.nextSibling);}});$('#statsRow').addEventListener('dragend',()=>{if(dragged){dragged.classList.remove('dragging');localStorage.setItem('dh-tile-order',JSON.stringify($$('.stat-card').map(x=>x.dataset.tile)));dragged=null;}});
+$('#runtimeInfo').textContent=navigator.userAgent.includes('Firefox')?'Firefox':navigator.userAgent.includes('Edg')?'Microsoft Edge':navigator.userAgent.includes('Chrome')?'Chromium':'Web browser';$('#appVersion').textContent='v'+VERSION;restoreTileOrder();$('#dragToggle').checked=localStorage.getItem('dh-drag')==='true';$('#snowToggle').checked=localStorage.getItem('dh-snow')==='true';$('#compactToggle').checked=localStorage.getItem('dh-compact')==='true';enableDrag($('#dragToggle').checked);setCompact($('#compactToggle').checked);if($('#snowToggle').checked)setSnow(true);updateTime();setInterval(updateTime,1000);language('ru');route();load();loadGuide();
+})();
