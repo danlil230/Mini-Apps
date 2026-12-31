@@ -8,21 +8,21 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = os.environ.get("GITHUB_REPOSITORY", "danlil230/Mini-Apps")
 BRANCH = os.environ.get("GITHUB_REF_NAME", "main")
 EXTENSIONS = (".tar.gz", ".tgz", ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".apk", ".xapk", ".jar", ".iso", ".pdf")
+IGNORED = {".git", ".github", "node_modules", "_site", "preview", "__pycache__"}
 
 def main():
     archives = []
-    ignored = {".git", ".github", "node_modules", "_site", "preview"}
     for path in ROOT.rglob("*"):
         if not path.is_file() or path.is_symlink():
             continue
         rel = path.relative_to(ROOT)
-        if any(part in ignored for part in rel.parts):
+        if any(part in IGNORED for part in rel.parts):
             continue
         lower = path.name.lower()
         extension = next((ext for ext in EXTENSIONS if lower.endswith(ext)), None)
         if not extension:
             continue
-        encoded_path = "/".join(quote(part) for part in rel.parts)
+        encoded_path = "/".join(quote(part, safe="") for part in rel.parts)
         archives.append({
             "name": path.name,
             "path": rel.as_posix(),
@@ -30,9 +30,9 @@ def main():
             "size": path.stat().st_size,
             "download_url": f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{encoded_path}"
         })
-    archives.sort(key=lambda item: item["name"].casefold())
+    archives.sort(key=lambda item: (item["name"].casefold(), item["path"].casefold()))
     data = {
-        "version": 2,
+        "version": 3,
         "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "repository": REPO,
         "branch": BRANCH,

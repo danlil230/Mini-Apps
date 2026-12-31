@@ -1,16 +1,19 @@
-# DanyaHub Archive — Red Edition 2.1
+# DanyaHub Archive — Red Edition 3.0
 
-Responsive personal archive website with Russian, English and Spanish interface.
+A lightweight, responsive personal archive with Russian, English and Spanish UI.
 
-## Features
-- Developer panel opens after seven clicks on the Developers button.
-- Drag-and-drop statistic tiles, snow effect, compact mode and layout reset.
-- Responsive layout for desktop, tablet and mobile.
-- Search, format filters, archive statistics and direct downloads.
-- GitHub Actions generates the archive catalog and deploys the site to GitHub Pages.
+## What changed in 3.0
+- Rebuilt layout for desktop, tablet and mobile with simpler responsive rules.
+- Reworked snowfall: 16 lightweight CSS-animated flakes, GPU-friendly transforms, no continuous JavaScript animation loop, and automatic respect for reduced-motion preferences.
+- Removed runtime Markdown/CDN dependencies. The guide is displayed as safe plain text, so a CDN outage cannot break the page.
+- Improved catalog validation, URL encoding, sorting, empty/error states and safe local settings handling.
+- Kept the developer panel, seven-click unlock, tile sorting, compact mode and catalog refresh.
 
-## Preserved files
-The custom domain file (`CNAME`), original image, and `ГАЙДЫ ОТ ДАНИ 2026.tar.gz` are retained.
+## Catalog
+The GitHub Actions build generates `archives.json` and `instructions.json` from the files on the current branch. Supported formats include ZIP, 7z, RAR, TAR, APK, XAPK, JAR, ISO and PDF.
 
-## Build and deployment
-Every push to `main` runs the Pages build and deployment workflow. The catalog is generated from supported files in this branch.
+## Deployment
+A push to `main` starts the GitHub Pages build and deployment workflow. The build verifies the generated site payload before publishing.
+
+## Preserved repository assets
+The custom domain file (`CNAME`), original image and `ГАЙДЫ ОТ ДАНИ 2026.tar.gz` are retained.
