@@ -5,11 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages-preview
-  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,17 +15,12 @@ jobs:
           python-version: '3.x'
       - name: Generate catalog
         run: python scripts/generate_catalog.py
-      - name: Prepare site
+      - name: Prepare preview artifact
         run: |
-          mkdir -p _site
-          cp index.html style.css app.js archives.json instructions.json _site/
-      - uses: actions/upload-pages-artifact@v3
+          mkdir -p preview
+          cp index.html style.css app.js archives.json instructions.json preview/
+      - uses: actions/upload-artifact@v4
         with:
-          path: _site
-  deploy:
-    environment:
-      name: github-pages-preview
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - uses: actions/deploy-pages@v4
+          name: danyahub-red-edition-preview
+          path: preview/
+          retention-days: 7
