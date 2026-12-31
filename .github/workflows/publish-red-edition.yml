@@ -1,0 +1,36 @@
+name: Build Red Edition preview
+on:
+  push:
+    branches: [red-edition-preview]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-preview
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Generate catalog
+        run: python scripts/generate_catalog.py
+      - name: Prepare site
+        run: |
+          mkdir -p _site
+          cp index.html style.css app.js archives.json instructions.json _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    environment:
+      name: github-pages-preview
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/deploy-pages@v4
