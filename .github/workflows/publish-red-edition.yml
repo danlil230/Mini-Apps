@@ -1,26 +1,45 @@
-name: Build Red Edition preview
+name: Build DanyaHub Archive — Red Edition 2.0
 on:
   push:
-    branches: [red-edition-preview]
+    branches:
+      - red-edition-preview
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: red-edition-preview-build
+  cancel-in-progress: true
 jobs:
   build:
+    name: Generate catalog and package preview
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout preview branch
+        uses: actions/checkout@v4
         with:
-          python-version: '3.x'
-      - name: Generate catalog
+          ref: red-edition-preview
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Validate source files
+        run: |
+          test -s index.html
+          test -s app.js
+          test -s style.css
+          test -s scripts/generate_catalog.py
+      - name: Generate archive catalog
         run: python scripts/generate_catalog.py
-      - name: Prepare preview artifact
+      - name: Prepare preview package
         run: |
           mkdir -p preview
-          cp index.html style.css app.js archives.json instructions.json preview/
-      - uses: actions/upload-artifact@v4
+          cp index.html app.js style.css README.md archives.json instructions.json preview/
+          if [ -f CNAME ]; then cp CNAME preview/CNAME; fi
+          if [ -f Gemini_Generated_Image_50cd2d131eba31ae.jpeg ]; then cp Gemini_Generated_Image_50cd2d131eba31ae.jpeg preview/; fi
+      - name: Upload preview artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: danyahub-red-edition-preview
+          name: danyahub-red-edition-2-preview
           path: preview/
-          retention-days: 7
+          if-no-files-found: error
+          retention-days: 14
