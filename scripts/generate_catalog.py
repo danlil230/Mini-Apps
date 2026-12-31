@@ -1,18 +1,47 @@
 from pathlib import Path
-import json
+from datetime import datetime, timezone
 from urllib.parse import quote
-root=Path(__file__).resolve().parents[1]
-exts={'.zip','.7z','.rar','.tar','.gz','.tgz','.bz2','.xz','.apk','.xapk','.jar','.iso'}
-archives=[]
-for p in root.rglob('*'):
-    if not p.is_file() or p.is_symlink(): continue
-    rel=p.relative_to(root)
-    if any(x in {'.git','.github','node_modules','_site'} for x in rel.parts): continue
-    if not any(p.name.lower().endswith(e) for e in exts): continue
-    ext=next(e[1:] for e in sorted(exts,key=len,reverse=True) if p.name.lower().endswith(e))
-    path='/'.join(quote(x) for x in rel.parts)
-    archives.append({'name':p.name,'path':rel.as_posix(),'extension':ext,'size':p.stat().st_size,'download_url':'https://raw.githubusercontent.com/danlil230/Mini-Apps/red-edition-preview/'+path})
-archives.sort(key=lambda x:x['name'].lower())
-(root/'archives.json').write_text(json.dumps({'archives':archives},ensure_ascii=False,indent=2),encoding='utf-8')
-(root/'instructions.json').write_text(json.dumps({'markdown':(root/'README.md').read_text(encoding='utf-8')},ensure_ascii=False),encoding='utf-8')
-print('Indexed',len(archives),'archive(s)')
+import json
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "danlil230/Mini-Apps"
+BRANCH = "red-edition-preview"
+EXTENSIONS = (".tar.gz", ".tgz", ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".apk", ".xapk", ".jar", ".iso", ".pdf")
+
+def main():
+    archives = []
+    ignored = {".git", ".github", "node_modules", "_site", "preview"}
+    for path in ROOT.rglob("*"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        rel = path.relative_to(ROOT)
+        if any(part in ignored for part in rel.parts):
+            continue
+        lower = path.name.lower()
+        extension = next((ext for ext in EXTENSIONS if lower.endswith(ext)), None)
+        if not extension:
+            continue
+        encoded_path = "/".join(quote(part) for part in rel.parts)
+        archives.append({
+            "name": path.name,
+            "path": rel.as_posix(),
+            "extension": extension.lstrip("."),
+            "size": path.stat().st_size,
+            "download_url": f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{encoded_path}"
+        })
+    archives.sort(key=lambda item: item["name"].casefold())
+    data = {
+        "version": 2,
+        "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "repository": REPO,
+        "branch": BRANCH,
+        "archives": archives
+    }
+    (ROOT / "archives.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    readme = ROOT / "README.md"
+    guide = {"markdown": readme.read_text(encoding="utf-8") if readme.exists() else "# DanyaHub Archive"}
+    (ROOT / "instructions.json").write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Catalog generated: {len(archives)} file(s)")
+
+if __name__ == "__main__":
+    main()
