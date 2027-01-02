@@ -1,20 +1,34 @@
-# DanyaHub Archive — Black Neon 4.0
+# DanyaHub Archive — Phoenix 5.0
 
-A responsive personal archive with Russian, English and Spanish UI.
+DanyaHub is a static multi-platform download catalog with documentation and SHA-256 metadata.
 
-## 4.0 updates
-- Black neon visual system with four persistent accent themes: blue, cyan, violet and green.
-- First-visit boot screen waits for catalog and guide requests to settle.
-- Straight vertical snowflakes, lightweight CSS animation and reduced-motion support.
-- Connection demo has two explicit stages and does not reload the page or repeat the network request after the final click.
-- Improved URL validation, safe text rendering, no-store catalog refresh and error messages.
-- Preserves the developer panel, seven-click unlock, tile sorting and compact mode.
+## Phoenix 5.0
+- Complete visual redesign with Blue, Cyan, Violet and Green themes.
+- Responsive home page, download center and documentation section.
+- Branded Phoenix Cloud announcement panel.
+- Platform and file-format filters, search and SHA-256 copy control.
+- Catalog generation calculates SHA-256 for each archive.
+- Defensive loading, request timeout, schema validation and reduced-motion support.
 
-## Catalog
-GitHub Actions generates `archives.json` and `instructions.json` from the current branch. Supported formats include ZIP, 7z, RAR, TAR, APK, XAPK, JAR, ISO and PDF.
+## Adding application packages
+Place files under downloads/ using this structure:
+
+    downloads/<application>/<version>/<platform>/<archive>.zip
+
+Supported platform labels: android, windows, linux and macos. Add a README.md beside each platform's packages describing purpose, requirements, installation and supported architectures (for example arm64-v8a / armeabi-v7a or x64 / x86). The catalog detects platform/version and calculates SHA-256 automatically. Do not upload secrets, private keys, tokens or user data.
+
+## SHA-256 verification
+Windows PowerShell: Get-FileHash .\\App.zip -Algorithm SHA256
+Linux: sha256sum App.zip
+macOS: shasum -a 256 App.zip
+
+Compare the resulting 64-character hexadecimal string with the catalog value. A mismatch means the file should not be used until downloaded again and checked.
+
+## Hosting and GitHub limits
+GitHub is not unlimited. Ordinary Git repositories have per-file and repository-size constraints. For larger binary packages, attach ZIP files to GitHub Releases instead of committing them to the source tree. GitHub Pages serves the static website; GitHub Releases is the preferred distribution channel for larger versioned packages. Review current GitHub documentation before planning large releases.
 
 ## Deployment
-A push to `main` triggers GitHub Pages build and deployment. The build checks that all required site assets and generated JSON files exist before upload.
+Pushes to main trigger catalog generation, validation and GitHub Pages deployment. The site uses generated archives.json and instructions.json.
 
-## Preserved assets
-The custom domain file (`CNAME`), original image and `ГАЙДЫ ОТ ДАНИ 2026.tar.gz` are retained.
+## Preserved files
+The existing CNAME, original image and ГАЙДЫ ОТ ДАНИ 2026.tar.gz are retained.
