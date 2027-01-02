@@ -22,7 +22,7 @@ def platform_for(path):
     return "other"
 
 def version_for(path):
-    match = re.search(r"(?<![0-9])v?([0-9]+\\.[0-9]+(?:\\.[0-9]+){0,2})(?![0-9])", "/".join(path.parts), re.I)
+    match = re.search(r"(?<![0-9])v?([0-9]+\.[0-9]+(?:\.[0-9]+){0,2})(?![0-9])", "/".join(path.parts), re.I)
     return match.group(1) if match else ""
 
 def digest(path):
@@ -53,9 +53,9 @@ def main():
         })
     archives.sort(key=lambda item: (item["name"].casefold(), item["path"].casefold()))
     catalog = {"schema_version": 4, "version": "5.0.0", "updated": datetime.now(timezone.utc).isoformat(timespec="seconds"), "repository": REPO, "branch": BRANCH, "archives": archives}
-    (ROOT / "archives.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    (ROOT / "archives.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     guide = {"markdown": (ROOT / "README.md").read_text(encoding="utf-8")}
-    (ROOT / "instructions.json").write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    (ROOT / "instructions.json").write_text(json.dumps(guide, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Catalog generated: {len(archives)} archive(s)")
 
 if __name__ == "__main__":
